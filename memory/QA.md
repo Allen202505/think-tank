@@ -1427,6 +1427,7 @@ curl -sS -X POST 'http://127.0.0.1:3000/api/index-dewater' \
 - [x] IDW-29 `npm test` 175/175 通过；`scripts/global-indices.test.mjs` 覆盖日期筛选、基准日、跨市场前向填充、抽样、单指数降级和东财→腾讯自动回退。
 - [x] IDW-30 东财 `push2his` 与腾讯主域名临时受限时，备用链路仍返回 HTTP 200 和 8 个指数（上证/深证/恒生/纳指/标普/道指/富时100/DAX），日经225/法国CAC40/韩国KOSPI 进入 `unavailable` 并在页面显示“本期暂缺行情”，不渲染为 0%。
 - [x] IDW-31 本地验收服务 `npm run dev -- -p 3210` 可访问：`http://localhost:3210/?tab=index-dewater`；接口 `/api/global-indices` 可用，浏览器控制台错误 0。
+- [x] IDW-32 线上发布：提交 `db0c975` 推送 `origin/main` 后腾讯云自动部署，`https://yieldglide.com/api/health` 返回 `commit=db0c975`、`ok=true`；线上页面 HTTP 200，`POST /api/global-indices`（`ytd`/`5y`）HTTP 200，当前东财受限时返回 8 个可用指数并列出 3 个暂缺指数。
 - [x] MB-01 近一年区间返回 243 个交易日，沪深北全 A 股 5579 只；下跌≥5000/4000/3000 家分别为 6/54/115 天（以最新快照为准）。
 - [x] MB-02 2026-11-23 午盘实时补日验证：日期为 11-23，而不是上一交易日 11-20；静态快照与实时覆盖均返回 11-23。
 - [x] MB-03 今天、昨天、近7天、一个月、三个月、半年、一年和自定义区间切换正常，分布桶与排名同步更新。

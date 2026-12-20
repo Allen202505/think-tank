@@ -918,7 +918,8 @@ flowchart LR
 - 页面层：`src/components/GlobalIndicesCompare.js` + `GlobalIndicesCompare.module.css`，由 `src/components/IndexDewater.js` 挂在脱水走势图与涨跌家数大盘之间。
 - 客户端状态：时间预设/自定义日期、加载与错误态、`hiddenIds` 控制走势线显隐、`activeId` 高亮排行悬停项、刷新按钮和本地缓存；与脱水报告/大盘不共享请求与状态。
 - 自动化：`scripts/global-indices.test.mjs`；全量 `npm test` 175/175 通过；`npm run build` 通过，路由清单包含 `/api/global-indices`。
-- 本地验收入口（2026-12-20，开发服务运行中）：`http://localhost:3210/?tab=index-dewater`。当前本机网络下东财临时受限，备用链路返回 8 个指数并在页面提示日经225/法国CAC40/韩国KOSPI 暂缺；东财恢复后仍按原逻辑补齐 11 个指数。
+- 本地验收入口（2026-12-20）：`http://localhost:3210/?tab=index-dewater`；线上入口：`https://yieldglide.com/?tab=index-dewater`。
+- 线上部署与验收（提交 `db0c975`）：`/api/health` 返回 `commit=db0c975`、`ok=true`；线上页面 HTTP 200；`POST /api/global-indices` 的 `ytd`/`5y` 均 HTTP 200。当前东财源不可用时，线上由腾讯证券备用链路返回 8 个指数（上证/深证/恒生/纳指/标普/道指/富时100/DAX），日经225/法国CAC40/韩国KOSPI 以 `unavailable` 和页面“本期暂缺行情”呈现；东财恢复后仍按原逻辑补齐 11 个指数。
 
 ### 22.8 涨跌家数大盘
 

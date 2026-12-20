@@ -20,6 +20,8 @@
 - 源受限场景实测：本机东财 `push2his` 与腾讯主域名临时受限时，腾讯 `proxy.finance.qq.com/newfqkline` 备用链路返回 8 个指数，页面提示日经225/法国CAC40/韩国KOSPI 暂缺，接口 HTTP 200，控制台错误 0。
 - 本地测试服务：`npm run dev -- -p 3210` 已启动并保持运行，测试链接 `http://localhost:3210/?tab=index-dewater`；页面 HTTP 200，`/api/global-indices {range:"5y"}` HTTP 200（8 个可用指数、3 个 `unavailable`）。
 - 浏览器实测：1440px 面板宽 1180px、390px 面板宽 370px，均无横向溢出；时间预设切换、自定义 `2025-01-01 → 2025-12-31`、排行显隐走势线、悬停 tooltip 均正常，控制台错误 0。
+- 线上发布：功能提交 `db0c975` 已推送 `origin/main`，腾讯云自动部署完成；`https://yieldglide.com/api/health` 返回 `commit=db0c975` 且 `ok=true`。
+- 线上验收：`https://yieldglide.com/?tab=index-dewater` HTTP 200；`POST https://yieldglide.com/api/global-indices` 的 `ytd` 与 `5y` 均 HTTP 200，当前东财源不可用时由腾讯证券备用链路返回 8 个指数（上证/深证/恒生/纳指/标普/道指/富时100/DAX），日经225/法国CAC40/韩国KOSPI 以 `unavailable` 和页面暂缺提示呈现。
 
 **影响范围**：仅扩展上证指数脱水模块的展示内容与独立全球指数接口；不改变脱水点位/独立指数计算、行情样本、涨跌家数统计、会员免费额度、合规开关、分享能力和部署方式。
 
