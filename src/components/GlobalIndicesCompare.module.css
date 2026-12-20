@@ -484,3 +484,10 @@
   .rankValue { font-size: 10.5px; }
   .note { font-size: 8.5px; }
 }
+
+@media (max-width: 900px) {
+  .panel .preset { min-height: 38px; font-size: 13px; }
+  .panel .rankRow { min-height: 44px; }
+  .panel .rankMain strong, .panel .rankValue { font-size: 14px; }
+  .panel .note { font-size: 12px; line-height: 1.65; }
+}

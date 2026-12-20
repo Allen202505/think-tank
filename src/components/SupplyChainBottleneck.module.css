@@ -786,3 +786,11 @@
   .candidateHead { flex-direction: column; }
   .catalystList > div { grid-template-columns: 1fr; gap: 3px; }
 }
+
+@media (max-width: 900px) {
+  .introGrid, .ruleStrip { order: 1; }
+  .introBody, .compactList li, .inputNote { font-size: 14px; line-height: 1.75; }
+  .results :is(article p, article li, dd, .summaryCopy p, .horizonItem p, .sourceBody p) {
+    font-size: var(--reading, 17px); line-height: 1.8;
+  }
+}

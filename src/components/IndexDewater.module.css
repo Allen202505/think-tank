@@ -891,3 +891,11 @@
   font-weight: 700;
   white-space: nowrap;
 }
+
+@media (max-width: 900px) {
+  .readout p { font-size: var(--reading, 17px); }
+  .page :is(.statusStrip, .metricMode, .metricPointLine, .metricFoot, .metricDiff, .metricReturn small, .breadthNote, .breadthTodayLine) { font-size: 12px; }
+  .metricReturn b { font-size: 14px; }
+  .breadthRange button { min-height: 38px; font-size: 13px; }
+  .metricBottom, .metricFoot { flex-wrap: wrap; }
+}

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { PRESET_POOLS } from '../data/masterPools';
 import StockPoolImportModal from './StockPoolImportModal';
 import { MasterAvatar } from './ui';
+import useMobileDetail from './useMobileDetail';
 import ModuleHero from './ModuleHero';
 import RewardButton from './RewardButton';
 import { ensureAiReady, getAiConfig } from '../lib/aiGate';
@@ -305,7 +306,7 @@ function fmtLevel(v) {
 }
 
 // 大师的选股池：预置大师池可切换 + AI 检索/手动粘贴添加 → 当日涨跌 + 区间统计（等权 vs 沪深300）
-export default function StockPools() {
+export default function StockPools({ fishRequest = 0 }) {
   const { user, loading: authLoading } = useAuth();
   const { enabled: complianceMode } = useComplianceMode();
   const [userPools, setUserPools] = useState([]);
@@ -427,6 +428,18 @@ export default function StockPools() {
     const timer = setTimeout(() => setNotice(''), 4000);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  // The H5 market card targets the preset itself, even after viewing a personal pool.
+  const lastFishRequest = useRef(0);
+  useEffect(() => {
+    if (!hydrated || !fishRequest || lastFishRequest.current === fishRequest) return;
+    lastFishRequest.current = fishRequest;
+    if (complianceMode || hiddenPresetIds.includes('pool_cambrian') || window.innerWidth > 900) return;
+    setPoolTab('master');
+    setActiveId('pool_cambrian');
+    setDays('today');
+    window.scrollTo(0, 0);
+  }, [fishRequest, hydrated, complianceMode, hiddenPresetIds]);
 
   // 默认选中列表第一项；当前选中项被删除/隐藏时，也自动落到列表第一项
   useEffect(() => {
@@ -968,8 +981,10 @@ export default function StockPools() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail, sort, ranges, costs, active, ratings]);
 
+  const workspace = useMobileDetail(!!active);
+
   return (
-    <div className={`sp-workspace${active ? ' has-active' : ''}`}>
+    <div ref={workspace} className={`sp-workspace${active ? ' has-active' : ''}`}>
       <ModuleHero
         iconId="pools"
         kicker={complianceMode ? 'WATCHLIST · PORTFOLIO' : 'MASTER PICKS · PORTFOLIO'}

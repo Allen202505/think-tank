@@ -1757,10 +1757,7 @@
   font-weight: 700;
 }
 
-/* ── 移动端壳层：顶部 header + 底部 Tab + 功能大厅（仅 ≤900px 显示） ── */
-.mobile-header,
-.mobile-tabs { display: none; }
-.feature-hall { display: none; }
+.mobile-header { display: none; }
 
 /* 早餐：返回按钮仅移动端列表→详情两级时显示；桌面端（或未进入详情）一律隐藏 */
 .bk-mobile-back { display: none; }
@@ -1771,7 +1768,6 @@
 .sp-back-hidden { display: none !important; }
 
 @media (max-width: 900px) {
-  /* 桌面左侧边栏在移动端隐藏，改由底部 Tab + 顶部 header 承担导航 */
   .app-sidebar { display: none !important; }
 
   /* 顶部极简 header */
@@ -1799,16 +1795,6 @@
     letter-spacing: 0.02em;
   }
   .mobile-header-actions { display: flex; align-items: center; gap: 4px; }
-  .mobile-hall-btn {
-    display: inline-flex; align-items: center; gap: 5px;
-    background: transparent;
-    border: 1px solid var(--accent-dim);
-    color: var(--accent);
-    font-size: 12px; font-weight: 700; line-height: 1;
-    padding: 6px 10px; border-radius: 999px;
-    cursor: pointer; font-family: var(--font-sans); white-space: nowrap;
-    margin-right: 2px;
-  }
   .mobile-icon-btn {
     background: none; border: 0;
     color: var(--text-muted);
@@ -1819,103 +1805,10 @@
     min-width: 32px; min-height: 32px;
   }
 
-  /* 底部固定 Tab */
-  .mobile-tabs {
-    display: flex;
-    position: fixed;
-    bottom: 0; left: 0; right: 0;
-    z-index: 80;
-    background: var(--bg-card);
-    border-top: 1px solid var(--border-subtle);
-    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
-  }
-  .mobile-tab {
-    flex: 1;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 3px;
-    background: none; border: 0;
-    color: var(--text-muted);
-    font-family: var(--font-sans); font-size: 10px; line-height: 1;
-    padding: 4px 2px; cursor: pointer;
-    border-radius: 10px;
-    min-height: 46px;
-  }
-  .mobile-tab.active { color: var(--accent-strong); font-weight: 700; }
-  .mobile-tab-icon { font-size: 19px; line-height: 1; }
-
-  /* 内容区让出固定 header / bottom bar */
-  .app-main {
-    padding-top: calc(46px + env(safe-area-inset-top, 0px));
-    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-  }
-
-  /* 功能大厅（全屏浮层） */
-  .feature-hall {
-    display: flex; flex-direction: column;
-    position: fixed; inset: 0;
-    z-index: 200;
-    background: var(--bg-page);
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-  .feature-hall-head {
-    display: flex; align-items: flex-start; justify-content: space-between; gap: 10px;
-    padding: calc(16px + env(safe-area-inset-top, 0px)) 18px 10px;
-  }
-  .feature-hall-title { font-family: var(--font-serif); font-size: 20px; font-weight: 900; color: var(--accent-strong); }
-  .feature-hall-desc { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
-  .feature-hall-close { background: none; border: 0; color: var(--text-muted); font-size: 18px; cursor: pointer; padding: 6px; border-radius: 8px; }
-  .feature-hall-grid {
-    display: grid; grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    padding: 8px 18px calc(48px + env(safe-area-inset-bottom, 0px));
-  }
-  .feature-hall-card {
-    display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-    text-align: left;
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    padding: 16px 14px;
-    cursor: pointer;
-    font-family: var(--font-sans);
-    min-height: 112px;
-  }
-  .feature-hall-card:active { border-color: var(--accent); }
-  .feature-hall-card-icon { font-size: 26px; line-height: 1; }
-  .feature-hall-card-name { font-size: 14px; font-weight: 800; color: var(--text); }
-  .feature-hall-card-desc { font-size: 11.5px; line-height: 1.6; color: var(--text-muted); }
 }
 
 /* ── 移动端第二阶段：模块级体验 ── */
 @media (max-width: 900px) {
-  /* 壳层留白由各工作区自己承担（聊天需撑满视口） */
-  .app-main { padding-top: 0; padding-bottom: 0; }
-  .main-layout { height: 100dvh; overflow: hidden; }
-  .bk-layout { padding-top: calc(52px + env(safe-area-inset-top, 0px)); padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
-  .mg-workspace-wrap { padding-top: calc(52px + env(safe-area-inset-top, 0px)); padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
-  .sp-layout { padding-top: calc(52px + env(safe-area-inset-top, 0px)); padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
-
-  /* ── 大师PK：大师条置顶 + 聊天区 + 底部固定提问卡 ── */
-  .main-layout {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: calc(52px + env(safe-area-inset-top, 0px)) 8px calc(64px + env(safe-area-inset-bottom, 0px));
-  }
-  .sidebar { order: 0; flex: 0 0 auto; max-height: 148px; overflow-y: auto; min-width: 0; }
-  .main { order: 1; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
-  .main > .card-panel:first-child {
-    order: 2; flex: 0 0 auto;
-    position: sticky; bottom: 0;
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    box-shadow: 0 -8px 22px rgba(0, 0, 0, 0.08);
-  }
-  .main > .card-panel:nth-child(2) { order: 1; flex: 1 1 auto; min-height: 0; }
-  .sidebar-hint { display: none; }
-
   /* ── 右侧抽屉/弹层 → 底部弹层 ── */
   .invite-drawer {
     top: auto; right: auto; bottom: 0; left: 0;
@@ -1969,62 +1862,6 @@
   .sp-mitem-chevron { color: var(--text-muted); font-size: 15px; line-height: 1; flex: 0 0 auto; }
   .sp-mitem-remove { align-self: center; flex: 0 0 auto; margin: 0 9px 0 0; padding: 5px 9px; font-size: 10.5px; }
   .sp-mdetail-grid { grid-template-columns: 1fr 1fr; }
-}
-
-/* ── 移动端第三阶段：修问题（缩放锁定 / 输入框 / 选角条） ── */
-.mobile-sel-chips { display: none; }
-
-@media (max-width: 900px) {
-  /* 防 iOS 聚焦输入框自动放大：所有输入控件字号 >= 16px */
-  .question-input,
-  .mg-input,
-  .bk-news-input,
-  textarea,
-  input[type="text"],
-  input[type="number"],
-  input[type="search"],
-  input:not([type]) { font-size: 16px !important; }
-
-  /* 大师选择：桌面整页列表 → 紧凑选角条（已选数量 + 头像 chips + 邀请按钮） */
-  .sidebar {
-    order: 0; flex: 0 0 auto; min-width: 0; width: auto; align-self: stretch;
-    display: flex; flex-direction: row; align-items: center; gap: 8px;
-    max-height: none; overflow: visible;
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    padding: 6px 8px;
-    background: var(--bg-card);
-  }
-  .sidebar .card-panel { display: contents; box-shadow: none; border: 0; background: none; padding: 0; }
-  .sidebar .card-panel > .card-title,
-  .sidebar .card-panel > .card-title-line { display: none; }
-  .sidebar-mode-hint,
-  .master-search,
-  .master-group-filter-wrap,
-  .master-list { display: none !important; }
-  .mobile-sel-chips {
-    order: 1;
-    display: flex; align-items: center; gap: 5px;
-    overflow-x: auto; flex: 1 1 auto; min-width: 0;
-    padding: 2px 0;
-    scrollbar-width: none;
-  }
-  .sidebar-count-row { order: 2; display: flex; align-items: center; gap: 4px; margin: 0; flex: 0 0 auto; }
-  .sidebar-count { display: none; } /* 移动端隐藏计数文字，已选 chips 即反馈 */
-  .sidebar-count-row button { padding: 4px 8px; font-size: 11px; }
-  .invite-entry { order: 3; flex: 0 0 auto; width: auto !important; padding: 6px 10px; font-size: 12px; margin: 0; justify-content: center; }
-  .mobile-sel-chips::-webkit-scrollbar { display: none; }
-  .mobile-sel-chip {
-    display: inline-flex; align-items: center; gap: 4px;
-    background: var(--accent-bg);
-    border: 1px solid var(--accent-dim);
-    border-radius: 999px;
-    padding: 2px 8px 2px 3px;
-    font-size: 11px; color: var(--text);
-    white-space: nowrap; flex: 0 0 auto;
-    font-family: var(--font-sans);
-  }
-  .mobile-sel-chip-name { max-width: 60px; overflow: hidden; text-overflow: ellipsis; }
 }
 
 /* ── AI 设置弹窗（BYOK） ── */
@@ -2734,8 +2571,8 @@
 }
 
 /* 黑白图标对齐（导航/功能大厅） */
-.vt-icon, .mobile-tab-icon, .feature-hall-card-icon { display: inline-flex; align-items: center; justify-content: center; }
-.vt-icon svg, .mobile-tab-icon svg, .feature-hall-card-icon svg { display: block; }
+.vt-icon { display: inline-flex; align-items: center; justify-content: center; }
+.vt-icon svg { display: block; }
 
 /* 仅提供原始链接卡片（抓不到正文时的友好降级） */
 .rd-linkcard {
@@ -3097,7 +2934,7 @@ a.sp-flower-go { display: inline-flex; align-items: center; text-decoration: non
 .compliance-mode .mg-workspace-wrap { padding-top: 16px; }
 @media (max-width: 900px) {
   .page-root.compliance-mode { padding-bottom: 0; }
-  .compliance-mode .app-main { padding-top: calc(49px + env(safe-area-inset-top, 0px)); }
+
   .compliance-mode .compliance-banner {
     width: calc(100% - 24px);
     margin: 10px auto 0;
@@ -3110,30 +2947,8 @@ a.sp-flower-go { display: inline-flex; align-items: center; text-decoration: non
   .compliance-banner-mark { min-width: 36px; height: 22px; font-size: 9.5px; }
   .compliance-banner-copy { font-size: 11px; line-height: 1.5; gap: 1px; }
   .compliance-banner-copy strong { font-size: 12px; }
-  .compliance-mode .mg-workspace-wrap {
-    padding-top: 12px;
-    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
-  }
-  .compliance-mode .sp-layout { padding-top: 12px; }
 
-  /* 合规模式大师PK：顶部提示条占用高度后，聊天区改为自适应剩余视口，输入卡不被底栏遮挡 */
-  .compliance-mode .app-main.app-main-chat {
-    height: 100dvh;
-    min-height: 0;
-    padding-top: calc(49px + env(safe-area-inset-top, 0px));
-    padding-bottom: 0;
-    overflow: hidden;
-  }
-  .compliance-mode .app-main.app-main-chat .compliance-banner { flex: 0 0 auto; }
-  .compliance-mode .app-main.app-main-chat .main-layout {
-    flex: 1 1 auto;
-    min-height: 0;
-    height: auto;
-    padding-top: 8px;
-    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
-    overflow: hidden;
-  }
-  .compliance-mode .app-main.app-main-chat .page-disclaimer { display: none; }
+
 }
 
 /* ── 合规研究工作台：统一的结果卡片与响应式布局 ───────────────────── */

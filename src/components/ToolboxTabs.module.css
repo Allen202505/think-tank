@@ -71,17 +71,5 @@
 .active .label { color: var(--accent-strong); }
 
 @media (max-width: 900px) {
-  .tabs {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scrollbar-width: none;
-  }
-
-  .tabs::-webkit-scrollbar { display: none; }
-
-  .tab {
-    min-width: 0;
-  }
+  .toolbox { display: none; }
 }

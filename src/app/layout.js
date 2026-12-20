@@ -13,8 +13,6 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://think-tank.example.
 export const viewport = {
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: 'cover',
 };
 

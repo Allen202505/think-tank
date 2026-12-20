@@ -11,6 +11,7 @@ import { Card, MasterAvatar, MiniBtn } from '../components/ui';
 import MasterProfileModal from '../components/MasterProfileModal';
 import MobileShell from '../components/MobileShell';
 import FeatureHall from '../components/FeatureHall';
+import { mobileCatalog } from '../lib/mobileCatalog.mjs';
 import AiSettingsModal from '../components/AiSettingsModal';
 import AuthModal from '../components/AuthModal';
 import { AuthProvider } from '../lib/authProvider';
@@ -33,6 +34,8 @@ import {
 import { marketAwareTtlMs, readJsonCache, writeJsonCache } from '../lib/browserCache.mjs';
 import './page.css';
 import './breakfast/page.css';
+import './mobile.css';
+import { DebateRoster, QuestionIdeas, QuickDebate } from '../components/MobileDebate';
 import SidebarNav from '../components/SidebarNav';
 import ToolboxTabs from '../components/ToolboxTabs';
 import { useComplianceMode } from '../components/ComplianceModeProvider';
@@ -257,6 +260,10 @@ function normalizeSpeechMessage(msg) {
   };
 }
 
+function isPhoneLayout() {
+  return window.matchMedia('(max-width: 900px)').matches;
+}
+
 export default function Home() {
   const { enabled: complianceMode } = useComplianceMode();
   const { ready: featureAccessReady, features: featureAccess } = useFeatureAccess();
@@ -332,8 +339,12 @@ export default function Home() {
   const inviteInputRef = useRef(null);
   const [supplementOpen, setSupplementOpen] = useState(false); // 需要补充公司信息弹窗
   const [supplementValue, setSupplementValue] = useState('');
+  const questionRef = useRef(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [hallOpen, setHallOpen] = useState(false);
+  const [mobileHome, setMobileHome] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [nextQuestion, setNextQuestion] = useState('');
+  const [fishRequest, setFishRequest] = useState(0);
   const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [historyList, setHistoryList] = useState([]);
@@ -495,6 +506,7 @@ export default function Home() {
       const params = new URLSearchParams(window.location.search);
       const t = params.get('tab');
       const tool = params.get('tool');
+      setMobileHome(!t && !params.get('masters'));
       let savedTool = '';
       try { savedTool = localStorage.getItem('thinktank_toolbox_tab') || ''; } catch (e) { /* ignore */ }
       if (complianceMode) {
@@ -519,7 +531,7 @@ export default function Home() {
           setTab('index-dewater');
         } else {
           setTab('ask');
-          if (t) {
+          if (t && !(t === 'ask' && isPhoneLayout())) {
             const url = new URL(window.location.href);
             url.searchParams.delete('tab');
             url.searchParams.delete('tool');
@@ -592,7 +604,8 @@ export default function Home() {
     } catch (e) { /* ignore */ }
   };
 
-  const switchTab = (next) => {
+  const switchTab = useCallback((next, navigation = 'replace') => {
+    setMobileHome(false);
     let legacyToolboxTab = isToolboxTab(next) ? next : '';
     if (complianceMode && legacyToolboxTab && !isComplianceSafeToolboxTab(legacyToolboxTab)) legacyToolboxTab = 'fundamental';
     if (legacyToolboxTab === 'zen' && !canUseZen) legacyToolboxTab = DEFAULT_TOOLBOX_TAB;
@@ -606,6 +619,7 @@ export default function Home() {
     markTabMounted(resolvedNext);
     if (resolvedNext === 'toolbox') markToolboxMounted(nextToolboxTab);
     setTab(resolvedNext);
+    if (navigation === 'restore') return;
     try {
       const url = new URL(window.location.href);
       if (resolvedNext === 'toolbox') {
@@ -614,16 +628,19 @@ export default function Home() {
         if (!complianceMode) {
           try { localStorage.setItem('thinktank_toolbox_tab', nextToolboxTab); } catch (e) { /* ignore */ }
         }
-      } else if (resolvedNext === 'breakfast' || resolvedNext === 'pools' || resolvedNext === 'industry-cycle' || resolvedNext === 'index-dewater' || resolvedNext === 'master-league') {
+      } else if (resolvedNext !== 'ask' || navigation === 'push') {
         url.searchParams.set('tab', resolvedNext);
         url.searchParams.delete('tool');
       } else {
         url.searchParams.delete('tab');
         url.searchParams.delete('tool');
       }
-      window.history.replaceState({}, '', url.toString());
+      if (navigation === 'push') window.history.pushState({ fromCatalog: true }, '', url);
+      else window.history.replaceState({}, '', url);
     } catch (e) { /* ignore */ }
-  };
+  }, [canUseMasterLeague, canUseZen, complianceMode, markTabMounted, markToolboxMounted, toolboxTab]);
+
+  const openMobileFeature = useCallback(id => switchTab(id, 'push'), [switchTab]);
 
   // 登录态变化后立即收回白名单功能；当前正停留在受限页时回到安全页面。
   useEffect(() => {
@@ -707,6 +724,7 @@ export default function Home() {
 
   const resetDebate = useCallback(() => {
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+    if (isPhoneLayout()) currentSessionIdRef.current = null;
     setResult(null);
     setRounds([]);
     setSequence([]);
@@ -894,22 +912,51 @@ export default function Home() {
     });
   }, []);
 
-  // 讨论结束后（rounds 稳定）自动存入历史
+  // 桌面继续防抖保存。手机只在完成轮次时归档，切回首页编辑草稿不覆盖上次讨论。
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!rounds.length || loading || loadingFollowUp) return;
-    const t = setTimeout(() => saveHistory(rounds, query, Array.from(selected)), 1200);
-    return () => clearTimeout(t);
+    if (!rounds.length || loading || loadingFollowUp || !isPhoneLayout() || !currentSessionIdRef.current) return;
+    saveHistory(rounds, query, Array.from(selected));
+  }, [rounds, loading, loadingFollowUp, saveHistory]);
+
+  useEffect(() => {
+    if (isPhoneLayout() || !rounds.length || loading || loadingFollowUp) return;
+    const timer = setTimeout(() => saveHistory(rounds, query, Array.from(selected)), 1200);
+    return () => clearTimeout(timer);
   }, [rounds, loading, loadingFollowUp, query, selected, saveHistory]);
 
   const restoreHistory = useCallback((entry) => {
+    if (!isPhoneLayout()) {
+      setQuery(entry.query || '');
+      setSelected(new Set(entry.selected || []));
+      setRounds(entry.rounds || []);
+      setResult(entry.rounds?.[0]?.result || null);
+      setRevealStepLegacy(9999);
+      setHistoryOpen(false);
+      return;
+    }
+    resetDebate();
+    window.scrollTo(0, 0);
     setQuery(entry.query || '');
     setSelected(new Set(entry.selected || []));
     setRounds(entry.rounds || []);
-    setResult(entry.rounds?.[0]?.result || null);
+    const first = entry.rounds?.[0];
+    const investors = allMasters.filter(m => entry.selected?.includes(m.id));
+    const restored = first ? {
+      ...first, ...first.result, investors,
+      verdict: entry.rounds.at(-1)?.verdict || first.verdict || {},
+    } : null;
+    setResult(restored);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        selected: entry.selected, query: entry.query, rounds: entry.rounds, result: restored,
+      }));
+    } catch { /* 浏览器禁用存储时仍可阅读 */ }
+    snapshotRef.current = '';
+    setNotice('');
     setRevealStepLegacy(9999);
     setHistoryOpen(false);
-  }, []);
+  }, [resetDebate, allMasters, STORAGE_KEY]);
 
   // 同问命中：问题 + 选人完全一致且在 7 天内 → 返回最近一条历史，直接恢复不重复消耗
   const PK_HIT_TTL = 7 * 24 * 60 * 60 * 1000;
@@ -933,6 +980,9 @@ export default function Home() {
     const v = dict[key];
     return typeof v === 'function' ? v(...args) : (v ?? key);
   };
+
+  const catalog = useMemo(() => mobileCatalog(key => dict[key] ?? key, complianceMode, featureAccess),
+    [dict, complianceMode, featureAccess]);
 
   // 预加载模式（追问）：当前条与打字长度（按 revealStepLegacy 推进）
   const currentBlockFromRounds =
@@ -1248,14 +1298,14 @@ export default function Home() {
     return () => clearInterval(iv);
   }, [useStreamingMode, currentBlock, typingPhase, typeCharIndex, currentLenStreaming, sequence, result]);
 
-  const go = useCallback(async (force = false) => {
-    if (!query.trim()) { setError(t('summonErrorNoQuestion')); return; }
+  const go = useCallback(async (force = false, question = query) => {
+    if (!question.trim()) { setError(t('summonErrorNoQuestion')); return; }
     if (complianceMode) {
-      const advice = detectDirectAdviceRequest(query);
+      const advice = detectDirectAdviceRequest(question);
       if (advice.blocked) {
         setError('');
         setNotice('');
-        setComplianceRefusal(query.trim());
+        setComplianceRefusal(question.trim());
         return;
       }
     }
@@ -1264,7 +1314,7 @@ export default function Home() {
     if (effectiveSelected.size === 0) {
       setMatchingHint(true);
       try {
-        const ids = await fetchMatchedIds(query);
+        const ids = await fetchMatchedIds(question);
         if (ids.length) {
           effectiveSelected = new Set(ids);
           setSelected(effectiveSelected);
@@ -1276,7 +1326,7 @@ export default function Home() {
     if (effectiveSelected.size === 0) { setError(t('summonErrorNoMaster')); return; }
     // 同问命中历史：问题 + 选人完全一致且在 7 天内 → 直接恢复，不重复消耗 token
     if (!force) {
-      const hit = findHistoryHit(query.trim(), [...effectiveSelected].sort().join(','));
+      const hit = findHistoryHit(question.trim(), [...effectiveSelected].sort().join(','));
       if (hit) { restoreHistory(hit); return; }
     }
     if (!ensureAiReady()) return; // 免费次数用尽且未配置 Key → 弹设置
@@ -1289,6 +1339,7 @@ export default function Home() {
     snapshotRef.current = '';
     currentSessionIdRef.current = Date.now();
     if (goTimeoutRef.current) clearTimeout(goTimeoutRef.current);
+    if (isPhoneLayout()) window.scrollTo(0, 0);
     setLoading(true); // 先显示加载态
     setResult(null);
     setRounds([]);
@@ -1303,7 +1354,7 @@ export default function Home() {
 
     // 信息层梳理：先解析公司并生成最新数据快照（失败不阻断辩论）
     try {
-      const ctx = await fetchContextCached(query, force);
+      const ctx = await fetchContextCached(question, force);
       snapshotRef.current = ctx?.snapshot || '';
       if (ctx?.notice && !force) {
         // AI 判定这个问题需要具体公司数据：弹窗让用户补充，暂停发起（弹窗即提示，不显示行内提示）
@@ -1341,6 +1392,25 @@ export default function Home() {
       setLoading(false);
     }, showLoadingMinMs);
   }, [query, selected, allMasters, fetchMatchedIds, complianceMode]);
+  const busyDebating = loading || matchingHint || loadingFollowUp || (Boolean(result) && !resultOutputComplete);
+  const mobileMembers = allMasters.filter(master => selected.has(master.id));
+  const homeQuestion = result || busyDebating ? nextQuestion : query;
+  const startFromHome = (choose = false) => {
+    if (busyDebating) return;
+    if (result) resetDebate();
+    setQuery(homeQuestion);
+    setNextQuestion('');
+    setNotice('');
+    setError('');
+    setComplianceRefusal('');
+    openMobileFeature('ask');
+    if (choose) setPickerOpen(true);
+    else go(false, homeQuestion);
+  };
+  const resumeFromHome = () => {
+    openMobileFeature('ask');
+    if (!result && !busyDebating && historyList.length) restoreHistory(historyList[0]);
+  };
   const goRef = useRef(null);
   goRef.current = go;
 
@@ -1393,6 +1463,10 @@ export default function Home() {
       }
     }
     const investors = result.investors;
+    if (isPhoneLayout()) {
+      if (!investors?.length) { setError('原对话成员不可用，请重新选择大师提问。'); return; }
+      if (!currentSessionIdRef.current) currentSessionIdRef.current = Date.now();
+    }
     const prevSummary = result.verdict?.summary || '（无）';
     const followCharge = { feature: 'master_pk_followup', chargeKey: newChargeKey('mpfollowup') };
     setError(''); // 清掉旧错误
@@ -1543,12 +1617,12 @@ export default function Home() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <div className={`page-root${complianceMode ? ' compliance-mode' : ''}`}>
+      <div className={`page-root${mobileHome ? ' mobile-home' : ''}${complianceMode ? ' compliance-mode' : ''}`}>
       <div className={`bg-master-layer${tab === 'breakfast' ? ' bg-breakfast' : ''}`} aria-hidden="true">
         <img src={tab === 'breakfast' ? '/bg-breakfast.jpg' : tab === 'toolbox' && toolboxTab === 'munger' ? '/bg-munger.jpg?v=12' : tab === 'toolbox' && toolboxTab === 'fundamental' ? '/bg-munger.jpg?v=12' : tab === 'toolbox' && toolboxTab === 'naval' ? '/bg-naval.jpg' : tab === 'toolbox' && toolboxTab === 'strategy-gallery' ? '/bg-debate.webp' : tab === 'pools' || tab === 'master-league' ? '/bg-debate.webp' : '/bg-argue.jpg'} alt="" />
       </div>
 
-      {/* 移动端壳层：顶部 header + 底部 Tab（桌面端隐藏） */}
+      {/* H5 首页和工作区共享顶栏，桌面保留侧栏。 */}
       <MobileShell
         tab={tab}
         onSwitch={switchTab}
@@ -1556,12 +1630,14 @@ export default function Home() {
         theme={theme}
         onToggleTheme={() => setTheme((th) => (th === 'dark' ? 'light' : th === 'light' ? 'white' : 'dark'))}
         onOpenHistory={() => setHistoryOpen(true)}
-        onOpenHall={() => setHallOpen(true)}
+        historyDisabled={busyDebating}
+        tool={toolboxTab}
+        home={mobileHome}
+        setHome={setMobileHome}
+        items={catalog}
         onOpenAiSettings={() => setAiSettingsOpen(true)}
         onOpenAuth={() => setAuthOpen(true)}
       />
-      {/* 功能大厅（移动端浮层） */}
-      <FeatureHall open={hallOpen} onClose={() => setHallOpen(false)} onSwitch={switchTab} t={t} />
       <AiSettingsModal open={aiSettingsOpen} onClose={() => setAiSettingsOpen(false)} />
       <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
       <TermAddModal />
@@ -1631,9 +1707,16 @@ export default function Home() {
         </aside>
         <div className={`app-main${tab === 'ask' ? ' app-main-chat' : ''}`}>
       {complianceMode && <ComplianceBanner t={t} />}
+      <FeatureHall items={catalog} onSwitch={openMobileFeature} home={mobileHome}
+        openFish={() => { setFishRequest(n => n + 1); openMobileFeature('pools'); }}>
+        <QuickDebate members={mobileMembers} busy={busyDebating} question={homeQuestion}
+          onChange={result ? setNextQuestion : setQuery} onChoose={() => startFromHome(true)}
+          onSubmit={() => startFromHome()} onResume={resumeFromHome}
+          recent={result || busyDebating ? query : historyList[0]?.query} />
+      </FeatureHall>
 
       <div className={`main-layout${tab === 'ask' ? '' : ' ws-hidden'}`}>
-        <aside className="sidebar">
+        <DebateRoster members={mobileMembers} open={pickerOpen} setOpen={setPickerOpen} reading={loading || !!result} onProfile={setProfileMaster}>
           <Card title={t('membersTitle')} accent="var(--accent)">
             <div className="sidebar-mode-hint">{t('membersAutoHint')}</div>
             <div className="sidebar-count-row">
@@ -1649,14 +1732,6 @@ export default function Home() {
                 <span className="ie-icon">✦</span> 邀请一位大师
               </button>
             )}
-            <div className="mobile-sel-chips" aria-label="已选大师">
-              {allMasters.filter((m) => selected.has(m.id)).slice(0, 12).map((m) => (
-                <span key={m.id} className="mobile-sel-chip" title={m.name}>
-                  <MasterAvatar master={m} size={24} />
-                  <span className="mobile-sel-chip-name">{m.name}</span>
-                </span>
-              ))}
-            </div>
             <div className="master-search">
               <svg className="master-search-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
               <input
@@ -1700,6 +1775,7 @@ export default function Home() {
                         key={inv.id}
                         role="button"
                         tabIndex={0}
+                        aria-pressed={on}
                         onClick={() => toggle(inv.id)}
                         onKeyDown={(e) => e.key === 'Enter' && toggle(inv.id)}
                         className="master-row" 
@@ -1744,11 +1820,13 @@ export default function Home() {
             </div>
           </Card>
           <p className="sidebar-hint">{soloTarget ? t('sidebarHintSolo') : t('sidebarHintGroup')}</p>
-        </aside>
+        </DebateRoster>
 
-        <main className="main">
+        <main className={`main${loading || result ? ' phone-reading' : ''}`}>
           <Card title={t('askLabel')} accent="var(--accent)">
             <textarea
+              ref={questionRef}
+              aria-label={t('askLabel')}
               value={query}
               onChange={e => { setQuery(e.target.value); if (complianceRefusal) setComplianceRefusal(''); if (notice) setNotice(''); }}
               placeholder={complianceMode ? '例如：分析贵州茅台的商业模式、现金流、竞争格局和主要风险' : t('askPlaceholder')}
@@ -1759,13 +1837,33 @@ export default function Home() {
             {notice && <div className="context-notice">ℹ️ {notice}</div>}
             {matchingHint && <div className="summon-status">🔍 {t('summonMatching')}</div>}
             <div className="question-footer">
-              <button type="button" className="btn-submit" onClick={go} disabled={loading || matchingHint}>
+              {!complianceMode && <button type="button" className="phone-invite" onClick={openInvite}>＋ 邀请大师</button>}
+              <button type="button" className="btn-submit" onClick={() => go(!isPhoneLayout())} disabled={loading || matchingHint}>
                 {loading ? `⟳ ${t('summoning')}` : matchingHint ? `⟳ ${t('summonMatching')}` : t('btnSummon')}
               </button>
             </div>
           </Card>
 
+          {!loading && !result && !complianceRefusal && (
+            <QuestionIdeas onPick={question => {
+              setQuery(question);
+              setError('');
+              setNotice('');
+              questionRef.current?.focus();
+            }} />
+          )}
           <Card title={t('discussionTitle')} accent="var(--accent)">
+            {(result || loading) && (
+              <div className="phone-discussion">
+                <div className="phone-row">
+                  <h3>{t('discussionTitle')}</h3>
+                  {resultOutputComplete && <button type="button" onClick={() => { resetDebate(); setQuery(''); }}>＋ 新提问</button>}
+                </div>
+                <h2>{query}</h2>
+                {notice && <div className="context-notice">{notice}</div>}
+                {error && !rounds.length && <div className="error-msg" role="alert">{error}</div>}
+              </div>
+            )}
             {loading && (
               <div className="loading-state">
                 <div className="loading-dots">
@@ -2024,7 +2122,8 @@ export default function Home() {
                 )}
 
                 {resultOutputComplete && <RewardButton />}
-                <div className="followup-section">
+                <div className={`followup-section${resultOutputComplete ? '' : ' phone-waiting'}`}>
+                  {error && rounds.length > 0 && <div className="error-msg phone-followup-error" role="alert">{error}</div>}
                   <label className="followup-label">{t('followupLabel')}</label>
                   <div className="followup-row">
                     <input
@@ -2042,7 +2141,7 @@ export default function Home() {
                   </div>
                   {result && (
                     <div className="debate-reset">
-                      <button type="button" className="debate-reset-btn" onClick={resetDebate}>{t('resetDebate')}</button>
+                      <button type="button" className="debate-reset-btn" onClick={() => { resetDebate(); if (isPhoneLayout()) window.scrollTo(0, 0); }}>{t('resetDebate')}</button>
                     </div>
                   )}
                 </div>
@@ -2060,7 +2159,7 @@ export default function Home() {
 
       {mountedTabs.has('pools') && (
         <div className={`mg-workspace-wrap${tab === 'pools' ? '' : ' ws-hidden'}`}>
-          <StockPools />
+          <StockPools fishRequest={fishRequest} />
         </div>
       )}
 

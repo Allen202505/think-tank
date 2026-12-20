@@ -37,6 +37,23 @@ think-tank/
 └── package.json
 ```
 
+## H5 阅读与状态
+
+- 以 900px 为界。手机使用完成轮次归档和历史重建，桌面保留原 1200ms 防抖和历史读取方式。文字头像缩写仅以窄屏 CSS 展示，保留原始头像数据。行情预览仅在手机首页启动，完整报告继续使用相同的数据口径与缓存键。
+
+- `MobileShell` 在首页与讨论页显示双频道。`QuickDebate` 与讨论页共用成员和提交逻辑。已有结果时新草稿单独保存于组件状态，提交时显式传入问题，避免读到上一轮内容。生成中禁止并发发起。
+- `MobileMarkets` 仅在窄屏首页可见时读取行情，页面隐藏时暂停刷新，回到前台再检查。两个请求独立失败和重试。`indexDewaterClient.mjs` 复用完整报告的剔除条件、版本 5 本地缓存与请求中的 Promise，按原市场时段过期。`mobileMarket.mjs` 从实际脱水曲线构造缩略图。
+- 鱼池预览向 `/api/pools` 发送预置代码和当天周期，省略凭据、账号头和 poolId。只在内存保留公开汇总到 cacheUntilMs。合规或已隐藏该池时跳过。点击卡片通过 fishRequest 进入原有授权详情，四档价位不进入首页。未新增后端接口。
+
+- `src/lib/mobileCatalog.mjs` 维护 H5 目标 ID、分组、显示名、关键词和访问开关。先对照合规策略和功能权限过滤，再派生首页分组、搜索和常用。加入新能力时，注册模块组件与路由，工具另注册到 `toolboxTabs.mjs`，补齐目录元数据、图标和权限测试。入口数量不影响顶栏布局。
+- `page.js` 用 `mobileHome` 控制窄屏工作区显隐。无参数的根路径显示功能首页，显式 `?tab=ask` 或 `?masters=...` 进入讨论。手机从目录进入时用 pushState 写入目标及来源标识，工具沿用 `?tab=toolbox&tool=...`。顶栏返回优先回退一步，外部直达则在当前记录移除模块参数。popstate 恢复时重新检查可见性，不重复压栈。PC 仍用原有 replaceState 和左栏。
+- `FeatureHall.js` 常驻以保留搜索词，已挂载工作区在首页隐藏。仅保存最多四个常用 ID 到 `thinktank_mobile_shortcuts`，读取时去重并排除失效或无权限的 ID。结果为空允许保留空选择。搜索不发请求，不写入 URL 或本地存储。
+
+- `src/app/mobile.css` 由首页在原页面和早餐样式后引入。≤900px 由 `.app-main` 一次性预留导航和安全区。全页滚动，弹层单独滚动，支持缩放。支持 CSS scroll timeline 且未设置减少动态时显示顶栏进度线。
+- `MobileShell.js` 的 Map 仅在当前页面内按首页或模块 ID 记录 scrollY。`useMobileDetail.js` 单独记录可见的新闻和股票池列表位置。阅读面板打开时采集当前可见的发言、报告标题，关闭时释放目录引用。字号写入 `thinktank_read_size`，取值 17、19、21，存储不可用时仅在本次页面生效。
+- `MobileDebate.js` 将原有侧栏内容用于原生 dialog。示例只写入输入状态。历史恢复由 `page.js` 从 rounds 和当前成员库组装展示对象，清空旧快照并立即保存当前会话。完成轮次后同步归档，读取历史不重复归档。原有完整版与合规版存储键继续隔离。
+- `FeatureHall` 复用赞助及反馈组件。主工作台隐藏悬浮赞助，结果打赏保留。桌面侧栏继续使用原入口。
+
 ## 核心文件说明
 
 ### SEO 相关
@@ -176,8 +193,8 @@ GET /api/master-league/commentary?date=<策略 decisionDate>&master=<id>
 
 - `src/components/ToolboxTabs.js`：渲染六个 Tab，不再显示“功能箱”标题与说明；使用 `role=tablist/tab/tabpanel` 保持键盘与读屏语义；Tab 顺序和默认值来自 `src/lib/toolboxTabs.mjs`。
 - 收纳模块：`fundamental`（鱼大基础面研究，第一且默认）、`munger`（芒格财报）、`zen`（缠中说禅）、`naval`（纳瓦尔知识学堂）、`strategy-gallery`（选股策略大赏）、`supply-chain`（供应链瓶颈分析）。
-- 主导航顺序：上证指数脱水位于行业周期分析与功能箱之间；移动端底栏与功能大厅保持一致。
-- Tab 采用紧凑胶囊：仅保留图标与模块名，桌面宽度随内容收缩，移动端横向滚动。
+- 桌面端上证指数脱水位于行业周期分析与功能箱之间，H5 默认归入市场观察。
+- 桌面 Tab 采用图标与模块名胶囊，移动端采用可横滑的文字标签和活动下划线。
 - 功能箱桌面内容轨道统一为 1180px：页面标题、Tab 胶囊和六个模块主体共用同一左边界；功能箱标题与模块主标题统一使用 `line-height: 1.08`。
 - URL：`?tab=toolbox&tool=<module>`；旧链接 `?tab=munger|zen|naval|fundamental|strategy-gallery` 自动进入功能箱并选中对应模块。
 - 本地记忆：`thinktank_toolbox_tab` 保存用户最后一次选择的 Tab。
@@ -210,7 +227,7 @@ computeDewaterAttribution
 ```
 
 - 页面：`src/components/IndexDewater.js`，样式在同名 CSS Module；URL 为 `?tab=index-dewater`。
-- 入口：桌面左侧导航、移动端底部导航、功能大厅均排在「行业周期分析」之后、「功能箱」之前。
+- 入口：桌面左侧排在「行业周期分析」之后、「功能箱」之前，手机在市场观察或常用中打开。
 - 指数对比固定使用近一年区间；顶部当前点位取结束日收盘。全球主要指数对比自带日期筛选，大盘时间组件只控制涨跌家数统计，均不触发脱水报告重算。
 - 动态两卡：官方指数、当前筛选方案同除数剩余点位；卡片标题随行业/个股组合实时变化，点位差直接用点数表达。
 - 图表对齐：独立脱水收益序列以截止日同除数剩余点位为终点重新锚定，保证图末值、顶部点位和当前方案剩余点位完全一致。
@@ -468,7 +485,7 @@ RootLayout（dynamic，读取 isComplianceModeEnabled）
   - `/api/stock-choke` 在合规模式使用 `buildComplianceStockChokeMessages` / `normalizeComplianceStockChokeResult`：只输出产业链地图、卡点假设、支持线索、反证、核验节点与数据缺口；`candidates` 强制清空，检测到具体公司/股票代码/交易建议时返回 422 拦截。
   - `/api/explain`、`/api/context`、`/api/match-masters` 为大师PK继续提供解释、快照与选角；`/api/industry-cycle` 强制中性；`/api/munger`、`/api/naval/ask` 使用中性身份。
 - 隐藏四模块：大师实盘联赛、缠中说禅、选股策略大赏、跟踪大师动态的前端入口不渲染；源码和完整版逻辑保留，`COMPLIANCE_MODE=0` 恢复；`/api/zen`、`/api/strategy-extract`、`/api/master-league*` 等仍返回 403，雷达 `analyze` 自动关闭，联赛 cron 返回 skipped。
-- 响应式实现：`page.js` 在大师PK tab 给主区加 `app-main-chat`，合规移动端通过 flex 计算剩余视口，`scrollHeight = clientHeight`；`ComplianceBanner` 通过 `complianceBannerDesc` / `complianceBannerDescMobile` 在桌面与移动端切换文案；基础面团队卡片在大屏/小屏均使用短名 + 角色。
+- 响应式实现：`page.js` 在大师PK tab 给主区加 `app-main-chat`，合规移动端与完整版共用整页滚动和安全区；`ComplianceBanner` 通过 `complianceBannerDesc` / `complianceBannerDescMobile` 在桌面与移动端切换文案；基础面团队卡片在大屏/小屏均使用短名 + 角色。
 - 运行时切换：根布局和元数据为动态渲染，服务端 API 每次请求读取环境变量；同一构建重启容器修改 `COMPLIANCE_MODE` 即可切换。
 - SEO 与分享：合规模式 metadata、JSON-LD、sitemap 只保留安全研究能力；`/share/<id>` 返回不合规模式不可用提示并设置 noindex。
 - 小程序边界：`src/app/api/mini/*` 使用独立投教安全策略，不随 Web 开关变更。
@@ -515,7 +532,7 @@ MembershipProvider（AuthProvider 内）
 
 ```text
 RootLayout
-    └─ SponsorWidget + SponsorProvider（桌面左侧栏问题反馈入口上方 / 移动端左下悬浮入口 + 全局赞助弹窗状态）
+    └─ SponsorWidget + SponsorProvider（桌面左侧栏问题反馈入口上方 / H5 入口位于功能首页底部 + 全局赞助弹窗状态）
           └─ SponsorModal（打开时锁定 html/body 滚动）
                 ├─ 说明文案：运营维护成本 + 感谢用户 + 无对价声明
                 ├─ 支付方式：微信支付 / 支付宝（无需登录）
@@ -526,7 +543,7 @@ RootLayout
 - 配置源：`src/lib/sponsorPlans.mjs` 定义参考金额 10/30/50/100 元、用途说明、感谢文案、无对价声明和两张收款码路径；前端不调用任何赞助订单接口。
 - 静态收款：`SponsorModal` 根据所选渠道直接展示个人经营收款码；用户扫码后在微信/支付宝付款页手动输入金额，页面不显示“已支付/已到账”，站长自行核对。
 - 资源替换：微信 `public/sponsor-wechat.jpg`、支付宝 `public/sponsor-alipay.jpg`；从用户提供的收款海报裁出二维码主体并保留白色静区，替换文件即可更新。
-- 前端交互：`SponsorProvider` 统一管理一个 `SponsorModal`；`SponsorWidget` 桌面端在左侧栏底部渲染（位于 ContactEntry 上方），移动端保留左下悬浮入口；`RewardButton` 结果打赏入口调用 `openSponsor('reward')`，不重复创建订单/弹窗。`SponsorModal` 打开时将 `body` 设为 fixed 并锁定 `html/body` overflow，关闭恢复原样式和 `scrollY`；移动端弹窗使用底部 sheet 并保持 `scrollWidth <= innerWidth`。
+- 前端交互：`SponsorProvider` 统一管理一个 `SponsorModal`；`SponsorWidget` 桌面端在左侧栏底部渲染（位于 ContactEntry 上方），H5 入口位于功能首页底部；`RewardButton` 结果打赏入口调用 `openSponsor('reward')`，不重复创建订单/弹窗。`SponsorModal` 打开时将 `body` 设为 fixed 并锁定 `html/body` overflow，关闭恢复原样式和 `scrollY`；移动端弹窗使用底部 sheet 并保持 `scrollWidth <= innerWidth`。
 - 与会员关系：赞助入口挂在根布局，不依赖 `MEMBERSHIP_ENABLED`；不产生会员、积分或积分流水。
 - 预留自动支付：`sponsorServer.js`、`sponsorStore.js`、`supabase/sponsor.sql` 与 `/api/sponsor/orders|pay` 路由保留，未来取得商户号后可切换为订单级动态二维码；当前静态模式不使用 `MEMBERSHIP_TEST_MODE`、商户密钥或 Supabase。
 
@@ -543,7 +560,7 @@ RootLayout
 
 - `ContactEntry` 使用 CSS Module 复用站点暖金/墨色变量；位于 `SponsorWidget` 下方，入口两行文案为「问题反馈」「扫码反馈问题或建议」（副文案 9.5px 防截断）。弹层 z-index 2100，通过 `createPortal` 脱离侧栏 sticky/overflow 堆叠上下文，避免被主内容拦截点击。
 - 这是个人微信问题反馈入口，不是分享或赞助收款入口；分享功能保持下线，赞助二维码仍在左侧栏底部的 `SponsorWidget`。
-- 图片默认读取 `public/my-qr.jpg`，部署时可用构建参数 `NEXT_PUBLIC_QR_CODE_URL` 替换；移动端 `app-sidebar` 隐藏，因此该入口只在桌面端显示。
+- 图片默认读取 `public/my-qr.jpg`，部署时可用构建参数 `NEXT_PUBLIC_QR_CODE_URL` 替换；手机端通过 `FeatureHall` 复用此组件。
 - 合规总开关继续使用服务端环境变量 `COMPLIANCE_MODE`（`0` 完整版、`1` 合规版），前端无控制组件；`src/lib/complianceMode.js` 每次读取服务端变量，根布局和 API 均在请求时按开关切换。同一构建可用不同环境变量启动 3210（合规）/3211（完整版）验证。
 - 线上部署保持 `COMPLIANCE_MODE=0`，未来切换只需改 `/opt/think-tank/.env.production` 并 `docker compose up -d`，无需重新构建。
 - 赞助收款码当前使用 `public/sponsor-wechat.jpg` 与 `public/sponsor-alipay.jpg` 静态图片；微信 Native / 支付宝当面付动态二维码接口保留在 `sponsorServer.js` 作为未来商户模式预留，当前前端未调用。

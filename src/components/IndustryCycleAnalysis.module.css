@@ -608,3 +608,9 @@
   .scoreGauge { align-self: center; }
   .sectionTitle h3 { font-size: 18px; }
 }
+
+@media (max-width: 900px) {
+  .page { --ic-body: var(--reading, 17px); --ic-meta: 13px; --ic-data: 14px; }
+  .verdictReason, .fallback pre { font-size: var(--ic-body); }
+  .dimensionSummaryMain small { white-space: normal; }
+}

@@ -546,6 +546,7 @@ export default function CrocodileFundamental() {
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
   const [historyReady, setHistoryReady] = useState(false);
+  const [historyExpanded, setHistoryExpanded] = useState(false);
   const [historyFilter, setHistoryFilter] = useState('all');
   const [activeHistoryId, setActiveHistoryId] = useState('');
   const hydratedRef = useRef(false);
@@ -702,7 +703,10 @@ export default function CrocodileFundamental() {
       />
 
       <div className="fnd-layout">
-        <aside className="fnd-history">
+        <aside className={`fnd-history${historyExpanded ? ' expanded' : ''}`}>
+          <button type="button" className="phone-history-toggle" aria-expanded={historyExpanded} onClick={() => setHistoryExpanded(v => !v)}>
+            历史分析 · {history.length} 条<span>{historyExpanded ? '收起 −' : '展开 ＋'}</span>
+          </button>
           <div className="fnd-history-head">
             <span className="fnd-history-title">🕘 历史分析</span>
             <span className="fnd-history-count">{history.length} 条</span>
@@ -733,7 +737,7 @@ export default function CrocodileFundamental() {
                     key={entry.id}
                     type="button"
                     className={`fnd-history-item${activeHistoryId === entry.id ? ' active' : ''}`}
-                    onClick={() => openHistoryEntry(entry)}
+                    onClick={() => { openHistoryEntry(entry); setHistoryExpanded(false); }}
                   >
                     <span className="fnd-history-time">{fmtHistoryTime(entry.at)}</span>
                     <span className="fnd-history-name">{entry.stockName || entry.symbol}</span>

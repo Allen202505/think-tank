@@ -844,3 +844,9 @@
   .drawer { animation: none; }
   .spinner { animation: none; }
 }
+
+@media (max-width: 900px) {
+  .cardDesc, .pointPreview li p { font-size: 15px; line-height: 1.7; }
+  .drawerScroll :is(.detailLead, li p, .riskPanel p) { font-size: var(--reading, 17px); line-height: 1.8; }
+  .drawerScroll { overscroll-behavior: contain; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+}

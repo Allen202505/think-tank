@@ -7,6 +7,7 @@ import { FRAMEWORK_STEPS, COMPLIANCE_FRAMEWORK_STEPS } from '../lib/framework';
 import { MasterAvatar } from './ui';
 import StockPoolImportModal from './StockPoolImportModal';
 import AskDrawer from './AskDrawer';
+import useMobileDetail from './useMobileDetail';
 import ModuleHero from './ModuleHero';
 import RewardButton from './RewardButton';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
@@ -600,8 +601,10 @@ export default function BreakfastRoundtable({ active = true }) {
   // 移动端详情态：分析进行中/已完成 且 未手动返回列表
   const mobileDetail = entry.status !== 'idle' && !bkShowList;
 
+  const workspace = useMobileDetail(mobileDetail);
+
   return (
-    <div className={`bk-workspace${mobileDetail ? ' bk-mobile-detail' : ''}`}>
+    <div ref={workspace} className={`bk-workspace${mobileDetail ? ' bk-mobile-detail' : ''}`}>
       <ModuleHero
         iconId="breakfast"
         kicker="BREAKFAST NEWSROOM"
@@ -612,6 +615,7 @@ export default function BreakfastRoundtable({ active = true }) {
       />
       <div className="bk-layout">
         <aside className="bk-news-col">
+          {entry.status !== 'idle' && <button type="button" className="phone-resume" onClick={() => setBkShowList(false)}>继续查看本次解读 →</button>}
           <div className="bk-news-list-head">
             <span>{newsTab === 'hot' ? '📰 消息面解读' : '📌 我的股票池新闻'}</span>
             <div className="bk-news-head-actions">
@@ -762,6 +766,7 @@ export default function BreakfastRoundtable({ active = true }) {
           </div>
         </div>
 
+        {mobileDetail && news?.title && <h2 className="phone-news-title">{news.title}</h2>}
         {/* 座位：初始 3×3 块状；解读中/后一行放全部大师 */}
         {entry.status === 'idle' ? (
           <div className="bk-seats-wrap center">

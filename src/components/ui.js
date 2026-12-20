@@ -29,8 +29,9 @@ export function MasterAvatar({ master, size = 44, className = '', keepColor = fa
   const src = master.avatar && master.avatar.startsWith('/') ? `${master.avatar}?v=${AVATAR_CACHE_VERSION}` : master.avatar;
   const style = { width: size, height: size, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 };
   if (useImg) {
+    const initials = src.startsWith('data:image/svg+xml') ? (master.name || '').slice(0, 2) : '';
     return (
-      <span className={className} style={{ ...wrapperStyle, display: 'inline-block', width: size, height: size, flexShrink: 0, lineHeight: 0 }}>
+      <span className={className} data-phone-initials={initials || undefined} style={{ ...wrapperStyle, display: 'inline-block', width: size, height: size, flexShrink: 0, lineHeight: 0 }}>
         <img src={src} alt="" width={size} height={size} loading="lazy" decoding="async" style={style} onError={() => setImgErr(true)} />
       </span>
     );

@@ -256,3 +256,8 @@
   .fabIcon { font-size: 14px; color: var(--accent); }
   .fabLabel { display: inline; font-size: 8.5px; line-height: 1; }
 }
+
+/* The H5 workspace provides the same action in its feature hall. */
+@media (max-width: 900px) {
+  :global(body:has(.mobile-header)) .fab { display: none; }
+}

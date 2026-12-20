@@ -10,18 +10,16 @@ import ModuleHero from './ModuleHero';
 import GlobalIndicesCompare from './GlobalIndicesCompare';
 import RewardButton from './RewardButton';
 import { readApiResponse } from '../lib/apiResponse.mjs';
-import { marketAwareTtlMs, readJsonCache, writeJsonCache } from '../lib/browserCache.mjs';
+import { readJsonCache, writeJsonCache } from '../lib/browserCache.mjs';
 import {
   DEFAULT_INDUSTRIES, DEFAULT_RANGE, INDUSTRY_GROUPS,
   QUICK_STOCKS, RANGE_OPTIONS, resolveRange, shanghaiDateString,
 } from '../lib/indexDewater.mjs';
 import styles from './IndexDewater.module.css';
 
-const LS_KEY = 'thinktank_index_dewater_state_v2';
-const ANALYSIS_RANGE = '1y';
+import { LS_KEY, ANALYSIS_RANGE, selectionKey, savedSelection, loadDewaterReport } from '../lib/indexDewaterClient.mjs';
+
 const DEFAULT_CUSTOM_START = resolveRange({ range: '1y' }).startDate;
-const RESULT_CACHE_SCOPE = 'index-dewater-v5';
-const RESULT_SCHEMA_VERSION = 5;
 const BREADTH_CACHE_SCOPE = 'market-breadth-v1';
 const LOADING_STEPS = [
   '正在拉取上证指数与全市场样本…',
@@ -56,16 +54,6 @@ function customIndustryLabel(id) {
   } catch {
     return String(id || '').slice(7);
   }
-}
-
-function selectionKey(rangeId, startDate, endDate, industries, stocks) {
-  return JSON.stringify({
-    range: rangeId,
-    startDate: rangeId === 'custom' ? startDate : '',
-    endDate: rangeId === 'custom' ? endDate : '',
-    industries: [...industries].sort(),
-    stocks: stocks.map((stock) => stock.code).sort(),
-  });
 }
 
 function MetricCard({ card, icon: Icon }) {
@@ -450,40 +438,18 @@ export default function IndexDewater() {
     force = false,
   }) => {
     const key = selectionKey(rangeId, startDate, endDate, industryIds, stockList);
-    if (!force) {
-      const cached = readJsonCache(RESULT_CACHE_SCOPE, key);
-      if (cached?.value?.ok && cached.value.schemaVersion === RESULT_SCHEMA_VERSION) {
-        setResult(cached.value);
-        setLastSignature(key);
-        setLoading(false);
-        setError('');
-        return cached.value;
-      }
-    }
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
     setLoading(true);
     setError('');
     setLoadStep(0);
     try {
-      const response = await fetch('/api/index-dewater', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          range: rangeId,
-          startDate,
-          endDate,
-          industries: industryIds,
-          stocks: stockList,
-          force,
-        }),
+      const data = await loadDewaterReport({
+        range: rangeId, startDate, endDate, industries: industryIds, stocks: stockList, force,
       });
-      const data = await readApiResponse(response);
-      if (!response.ok || data.error) throw new Error(data.error || '脱水计算失败，请稍后重试');
       if (requestIdRef.current !== requestId) return null;
       setResult(data);
       setLastSignature(key);
-      writeJsonCache(RESULT_CACHE_SCOPE, key, data, marketAwareTtlMs());
       return data;
     } catch (e) {
       if (requestIdRef.current === requestId) setError(String(e?.message || '网络异常，请稍后重试'));
@@ -533,17 +499,11 @@ export default function IndexDewater() {
   useEffect(() => {
     if (bootedRef.current) return;
     bootedRef.current = true;
-    let saved = null;
-    try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) saved = JSON.parse(raw);
-    } catch (e) { /* ignore broken local config */ }
     // 页面每次首次打开都从近一年开始；行业和个股条件仍可恢复。
     const nextRange = DEFAULT_RANGE;
     const nextStart = DEFAULT_CUSTOM_START;
     const nextEnd = shanghaiDateString();
-    const nextIndustries = Array.isArray(saved?.industries) ? saved.industries.filter((id) => typeof id === 'string') : DEFAULT_INDUSTRIES;
-    const nextStocks = Array.isArray(saved?.stocks) ? saved.stocks.filter((stock) => /^\d{6}$/.test(String(stock?.code || ''))) : [];
+    const { industries: nextIndustries, stocks: nextStocks } = savedSelection();
     setRange(nextRange);
     setCustomStart(nextStart);
     setCustomEnd(nextEnd);
