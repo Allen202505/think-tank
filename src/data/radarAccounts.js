@@ -4,6 +4,7 @@
 //  - masterId：若该真人是站内预置大师（PRESET_MASTERS），填其 id，可复用头像/配色
 //  - source.platform：xueqiu=雪球 / zhihu=知乎 / custom=网页链接源
 //  - source.uid：平台主页 URL 里的标识（雪球=数字 id 或别名；知乎=people/ 后的 token）
+//  - searchAliases / searchFocus：DeepSeek Search 的检索别名与近期关注主题，用于发现公开报道和原帖
 //  - xueqiu 源可带 type：0=原发布动态（推荐），10=全部动态（含回复/转发）
 //  - 新增账号 = 在此文件加一行；需要先人工确认 uid 确实属于该大师本人
 
@@ -11,6 +12,7 @@ export const PLATFORM_LABEL = {
   xueqiu: '雪球',
   zhihu: '知乎',
   x: 'X',
+  deepseek: 'DeepSeek 搜索',
   custom: '网页',
 };
 
@@ -23,6 +25,8 @@ export const RADAR_ACCOUNTS = [
     role: '本分投资者',
     emoji: '🍎',
     color: '#3d4a63',
+    searchAliases: ['段永平', '大道无形我有型'],
+    searchFocus: ['腾讯', '茅台', '苹果', '泡泡玛特'],
     sources: [
       {
         platform: 'xueqiu',
@@ -41,6 +45,8 @@ export const RADAR_ACCOUNTS = [
     role: '东方港湾创始人',
     emoji: '🍷',
     color: '#c0392b',
+    searchAliases: ['但斌'],
+    searchFocus: ['东方港湾', 'AI', '白酒', '英伟达'],
     sources: [
       {
         platform: 'xueqiu',
@@ -59,6 +65,8 @@ export const RADAR_ACCOUNTS = [
     role: '五福资本创始人 · 投资作者',
     emoji: '📘',
     color: '#1f6f52',
+    searchAliases: ['伍治坚'],
+    searchFocus: ['资产配置', '黄金', '中国冲击'],
     sources: [
       {
         platform: 'zhihu',

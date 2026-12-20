@@ -6,6 +6,7 @@
 // 周末或节假日直接跳过，避免白白调用模型。
 import { fetchLatestTradeDate } from '../../../../lib/marketSnapshot.mjs';
 import { isWeekendDate, runCommentaryJob, todayShanghai } from '../../../../lib/masterLeagueCommentaryJob.js';
+import { isComplianceModeEnabled } from '../../../../lib/complianceMode';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -25,6 +26,7 @@ function authorize(request) {
 }
 
 export async function GET(request) {
+  if (isComplianceModeEnabled()) return jsonResponse({ ok: true, skipped: true, reason: '合规模式已开启' });
   if (!authorize(request)) return jsonResponse({ ok: false, error: '未授权' }, 401);
 
   const { origin } = new URL(request.url);

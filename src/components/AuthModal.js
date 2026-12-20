@@ -5,9 +5,12 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../lib/authProvider';
 import { supabaseEnabled } from '../lib/supabaseClient';
+import { useMembershipConfig } from './ComplianceModeProvider';
+import { setPendingInviteCode } from '../lib/membershipClient';
 
 export default function AuthModal({ open, onClose }) {
   const { signIn, signUp, signOut, user } = useAuth();
+  const { enabled: membershipEnabled } = useMembershipConfig();
   const [mode, setMode] = useState('login'); // login | signup
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -17,6 +20,7 @@ export default function AuthModal({ open, onClose }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saved, setSaved] = useState(false);
+  const [inviteCode, setInviteCode] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -24,6 +28,7 @@ export default function AuthModal({ open, onClose }) {
     setNotice('');
     setLoading(false);
     setMode('login');
+    setInviteCode('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -39,6 +44,7 @@ export default function AuthModal({ open, onClose }) {
     if (mode === 'signup' && password !== confirm) { setError('两次输入的密码不一致'); return; }
     setLoading(true);
     try {
+      if (mode === 'signup' && inviteCode.trim()) setPendingInviteCode(inviteCode);
       if (mode === 'login') {
         await signIn(email.trim(), password);
         setSaved(true);
@@ -82,7 +88,7 @@ export default function AuthModal({ open, onClose }) {
           </div>
         ) : (
           <div className="auth-body">
-            <div className="auth-note">登录后，你的「我的股票池」可跨设备同步。API Key 只留在本机，不上传。</div>
+            <div className="auth-note">{membershipEnabled ? '登录后领取 100 研究积分，可体验约 10 次标准研究功能；股票池可跨设备同步。API Key 只留在本机，不上传。' : '登录后，你的「我的股票池」可跨设备同步。API Key 只留在本机，不上传。'}</div>
 
             <div className="auth-modes" role="tablist" aria-label="登录/注册">
               <button type="button" role="tab" className={mode === 'login' ? 'active' : ''} onClick={() => switchMode('login')}>登录</button>
@@ -132,13 +138,30 @@ export default function AuthModal({ open, onClose }) {
               </div>
             )}
 
+            {mode === 'signup' && membershipEnabled && (
+              <div className="auth-field">
+                <label className="auth-label">邀请码（选填）</label>
+                <input
+                  type="text"
+                  className="auth-input"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                  placeholder="填写好友的邀请码"
+                  maxLength={16}
+                  autoCapitalize="characters"
+                  spellCheck="false"
+                />
+                <p className="auth-tip">好友完成首次研究后，邀请人得 30 积分、你得 10 积分。</p>
+              </div>
+            )}
+
             {error && <div className="auth-error">⚠ {error}</div>}
             {notice && <div className="auth-notice">✅ {notice}</div>}
 
             <button type="button" className="auth-submit" onClick={doSubmit} disabled={loading}>
               {loading ? '请稍候…' : saved ? '✓ 成功' : (mode === 'login' ? '登录' : '注册')}
             </button>
-            <p className="auth-small">免费，用邮箱即可注册。你的股票池数据仅本人可见。</p>
+            <p className="auth-small">{membershipEnabled ? '注册即送 100 研究积分；你的股票池数据仅本人可见。' : '免费，用邮箱即可注册。你的股票池数据仅本人可见。'}</p>
           </div>
         )}
       </div>

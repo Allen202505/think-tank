@@ -3,6 +3,7 @@
 // 词条库弹窗：可搜索 / 滚动；点某个词条才按需生成讲解（缓存 content），左栏只放入口，方便管理 100+ 词条。
 import { useState, useEffect } from 'react';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
+import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { useAuth } from '../lib/authProvider';
 import { useDrawerResize, KEY_TERM_LIB, DEFAULT_TERM_LIB } from '../lib/drawerResize';
 import { supabaseEnabled } from '../lib/supabaseClient';
@@ -66,10 +67,10 @@ export default function TermLibraryModal({ open, onClose }) {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('/api/naval/ask', {
+      const res = await membershipFetch('/api/naval/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: t.name, aiConfig: getAiConfig() }),
+        body: JSON.stringify({ query: t.name, chargeKey: newChargeKey('naval-ask'), aiConfig: getAiConfig() }),
       });
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || '生成讲解失败，请重试');

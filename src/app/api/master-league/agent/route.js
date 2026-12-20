@@ -9,6 +9,8 @@ import { LEAGUE_MASTERS } from '../../../../data/masterLeague.js';
 import { AGENT_LIMITS, getAgentLedger, runMasterAgent } from '../../../../lib/masterLeagueAgent.mjs';
 import { resolveAiConfig } from '../../../../lib/llm.js';
 import { getClientIp, limitResponse, rateLimit } from '../../../../lib/rateLimit';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../../lib/complianceMode';
+import { getMasterLeagueInternalHeaders } from '../../../../lib/masterLeagueInternalAuth.mjs';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -27,7 +29,7 @@ function authorize(request) {
 
 async function loadAccount(origin, masterId) {
   try {
-    const response = await fetch(`${origin}/api/master-league`, { cache: 'no-store' });
+    const response = await fetch(`${origin}/api/master-league`, { headers: getMasterLeagueInternalHeaders(), cache: 'no-store' });
     const payload = await response.json();
     const account = (payload?.data?.accounts || []).find((item) => item.id === masterId);
     if (account) return account;
@@ -38,6 +40,7 @@ async function loadAccount(origin, masterId) {
 }
 
 async function handle(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('大师实盘联赛智能体');
   if (!authorize(request)) {
     return jsonResponse({ ok: false, error: '未授权：生产环境需配置 MASTER_LEAGUE_AGENT_TOKEN 并带上 x-agent-token' }, 401);
   }

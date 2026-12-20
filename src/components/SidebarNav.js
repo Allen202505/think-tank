@@ -1,10 +1,15 @@
 'use client';
 
 import NavIcon from './Icons';
+import { useComplianceMode } from './ComplianceModeProvider';
+import { useFeatureAccess } from './FeatureAccessProvider';
+import { isComplianceSafeTab } from '../lib/compliancePolicy.mjs';
 
 // 左侧极简纵向 Tab 导航：黑白线性图标，默认选中大师PK
 export default function SidebarNav({ tab, onSwitch, t }) {
-  const items = [
+  const { enabled: complianceMode } = useComplianceMode();
+  const { features } = useFeatureAccess();
+  const allItems = [
     { id: 'ask', label: t('tabsAsk') },
     { id: 'master-league', label: t('tabsLeague') },
     { id: 'pools', label: t('tabsPools') },
@@ -15,6 +20,17 @@ export default function SidebarNav({ tab, onSwitch, t }) {
     { id: 'index-dewater', label: t('tabsIndexDewater') },
     { id: 'toolbox', label: t('tabsToolbox') },
   ];
+  const complianceLabels = {
+    ask: t('tabsComplianceAssistant'),
+    pools: t('tabsCompliancePools'),
+    breakfast: t('tabsComplianceBreakfast'),
+    'industry-cycle': t('tabsComplianceIndustryCycle'),
+    'index-dewater': t('tabsIndexDewater'),
+    toolbox: t('tabsComplianceToolbox'),
+  };
+  const items = complianceMode
+    ? allItems.filter((it) => isComplianceSafeTab(it.id)).map((it) => ({ ...it, label: complianceLabels[it.id] || it.label }))
+    : allItems.filter((it) => it.id !== 'master-league' || features.master_league);
   return (
     <nav className="vt-nav" aria-label="主导航">
       {items.map((it) => (

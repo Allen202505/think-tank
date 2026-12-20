@@ -74,6 +74,7 @@ export function getFreeRemaining() {
 }
 
 export function consumeFree(feature = '') {
+  if (membershipGate) return true; // 会员模式下由服务端统一扣减积分
   if (hasUserKey()) return true; // 用户自带 Key，不占免费次数
   const used = getFreeUsed();
   const next = used + 1;
@@ -84,6 +85,11 @@ export function consumeFree(feature = '') {
 
 // 全局"打开 AI 设置"回调：由页面顶层注册（弹设置弹窗）
 let onNeedConfig = null;
+// 会员模式下的访问闸门：由 MembershipProvider 注册。返回 true 放行，false 表示已弹登录/会员提示。
+let membershipGate = null;
+export function setMembershipGate(fn) {
+  membershipGate = typeof fn === 'function' ? fn : null;
+}
 export function setOnNeedConfig(fn) {
   onNeedConfig = fn;
 }
@@ -93,6 +99,7 @@ export function openAiSettings() {
 
 // 发起 AI 前的统一检查：未配置 Key 且免费次数用尽 → 弹设置并返回 false
 export function ensureAiReady() {
+  if (membershipGate) return Boolean(membershipGate());
   if (hasUserKey()) return true;
   if (getFreeRemaining() > 0) return true;
   openAiSettings();

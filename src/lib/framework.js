@@ -158,6 +158,36 @@ export const FRAMEWORK_STEPS = [
   },
 ];
 
+const COMPLIANCE_STEP_TITLES = {
+  gate: '初筛 · 相关性判断',
+  step0: '第一步 · 事件核实',
+  step1: '第二步 · 证据筛查',
+  step2: '第三步 · 资金与产业传导',
+  step3: '第四步 · 影响穿透',
+  step4: '第五步 · 关键验证',
+  step5: '第六步 · 风险与反证',
+  step6: '第七步 · 待验证清单',
+  conclusion: '研究纪要',
+};
+
+const COMPLIANCE_STEP_LOADINGS = {
+  gate: '正在判断事件与市场数据的相关性',
+  step0: '正在核实事件事实与来源',
+  step1: '正在筛查可验证的证据',
+  step2: '正在梳理资金与产业传导链',
+  step3: '正在整理影响路径与分歧',
+  step4: '正在核对关键验证条件',
+  step5: '正在整理风险与反证',
+  step6: '正在整理待验证清单',
+  conclusion: '正在整理全桌研究纪要',
+};
+
+export const COMPLIANCE_FRAMEWORK_STEPS = FRAMEWORK_STEPS.map((step) => ({
+  ...step,
+  title: COMPLIANCE_STEP_TITLES[step.key] || step.title,
+  loading: COMPLIANCE_STEP_LOADINGS[step.key] || '正在整理公开资料…',
+}));
+
 export function resolveLead(host, guests, lead) {
   if (lead === 'host') return host;
   const m = /^guest(\d+)$/.exec(lead || '');

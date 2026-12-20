@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import ShareResultView from '../../../components/ShareResultView';
 import { getShareResult } from '../../../lib/shareResultsDb';
 import { SHARE_KIND_LABELS } from '../../../lib/shareResults.mjs';
+import { isComplianceModeEnabled } from '../../../lib/complianceMode';
 import '../../page.css';
 import './share.css';
 
@@ -32,6 +33,13 @@ function formatDate(value) {
 const loadShare = cache(async (id) => getShareResult(id));
 
 export async function generateMetadata({ params }) {
+  if (isComplianceModeEnabled()) {
+    return {
+      title: '分享内容暂不可用 | 大师吵股',
+      description: '当前为合规模式，历史分享快照暂不展示。',
+      robots: { index: false, follow: false },
+    };
+  }
   const { id } = await params;
   const loaded = await loadShare(id);
   if (!loaded.ok) {
@@ -89,6 +97,9 @@ function UnavailablePage({ message = '这条分享内容不存在，可能链接
 }
 
 export default async function ShareResultPage({ params }) {
+  if (isComplianceModeEnabled()) {
+    return <UnavailablePage message="当前为合规模式，历史分享快照暂不展示。请返回首页使用合规工具。" />;
+  }
   const { id } = await params;
   const loaded = await loadShare(id);
   if (!loaded.ok) {

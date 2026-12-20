@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "NODE_OPTIONS=--dns-result-order=ipv4first next dev",
+    "dev:full": "NODE_OPTIONS=--dns-result-order=ipv4first COMPLIANCE_MODE=0 next dev",
+    "dev:compliance": "NODE_OPTIONS=--dns-result-order=ipv4first COMPLIANCE_MODE=1 next dev",
     "prebuild": "node scripts/sync-avatars.mjs",
     "build": "next build",
     "start": "next start",

@@ -6,6 +6,8 @@
 //   POST /api/master-league/tools  { "tool": "screen_stocks", "args": { ... } }
 import { executeMasterLeagueTool, listMasterLeagueToolSchemas } from '../../../../lib/masterLeagueTools.mjs';
 import { getClientIp, limitResponse, rateLimit } from '../../../../lib/rateLimit';
+import { FEATURE_KEYS, canAccessFeatureForRequest, featureBlockedResponse } from '../../../../lib/featureAccess.js';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../../lib/complianceMode';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -49,8 +51,10 @@ async function runTool(tool, args) {
 }
 
 export async function GET(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('大师实盘联赛工具');
   const limited = rateLimit(`master-league-tools:${getClientIp(request)}`, { limit: 60, windowMs: 60000 });
   if (!limited.ok) return limitResponse(limited.retryAfter);
+  if (!(await canAccessFeatureForRequest(request, FEATURE_KEYS.MASTER_LEAGUE))) return featureBlockedResponse('大师实盘联赛工具');
 
   const { searchParams } = new URL(request.url);
   const tool = searchParams.get('tool');
@@ -65,8 +69,10 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('大师实盘联赛工具');
   const limited = rateLimit(`master-league-tools:${getClientIp(request)}`, { limit: 60, windowMs: 60000 });
   if (!limited.ok) return limitResponse(limited.retryAfter);
+  if (!(await canAccessFeatureForRequest(request, FEATURE_KEYS.MASTER_LEAGUE))) return featureBlockedResponse('大师实盘联赛工具');
 
   let body = {};
   try {

@@ -15,6 +15,7 @@ import AiSettingsModal from '../components/AiSettingsModal';
 import AuthModal from '../components/AuthModal';
 import { AuthProvider } from '../lib/authProvider';
 import { ensureAiReady, consumeFree, getAiConfig, setOnNeedConfig } from '../lib/aiGate';
+import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import {
   TYPING_INDICATOR_MS,
   TYPEWRITER_DELAY_MS,
@@ -34,8 +35,22 @@ import './page.css';
 import './breakfast/page.css';
 import SidebarNav from '../components/SidebarNav';
 import ToolboxTabs from '../components/ToolboxTabs';
+import { useComplianceMode } from '../components/ComplianceModeProvider';
+import { useFeatureAccess } from '../components/FeatureAccessProvider';
+import ComplianceBanner from '../components/ComplianceBanner';
+import MembershipProvider from '../components/MembershipProvider';
+import ContactEntry from '../components/ContactEntry';
+import SponsorWidget from '../components/SponsorWidget';
+import Dice3D from '../components/Dice3D';
+import RewardButton from '../components/RewardButton';
+import { COMPLIANCE_REFUSAL_MESSAGE, detectDirectAdviceRequest, isComplianceSafeTab, isComplianceSafeToolboxTab } from '../lib/compliancePolicy.mjs';
 
-const ModuleLoading = () => <div className="module-loading" role="status">正在加载模块…</div>;
+const ModuleLoading = () => (
+  <div className="module-loading" role="status" aria-label="正在加载模块">
+    <Dice3D size={54} spinning />
+    <span>正在加载模块…</span>
+  </div>
+);
 const BreakfastRoundtable = dynamic(() => import('../components/BreakfastRoundtable'), { loading: ModuleLoading });
 const MungerFinance = dynamic(() => import('../components/MungerFinance'), { loading: ModuleLoading });
 const ZenShortTerm = dynamic(() => import('../components/ZenShortTerm'), { loading: ModuleLoading });
@@ -243,21 +258,36 @@ function normalizeSpeechMessage(msg) {
 }
 
 export default function Home() {
+  const { enabled: complianceMode } = useComplianceMode();
+  const { ready: featureAccessReady, features: featureAccess } = useFeatureAccess();
+  const canUseMasterLeague = !complianceMode && Boolean(featureAccess.master_league);
+  const canUseZen = !complianceMode && Boolean(featureAccess.zen_short);
   // 结构化数据 JSON-LD
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'WebApplication',
-    name: '大师吵股',
-    alternateName: '世界投资大师智囊团',
-    description: '汇聚巴菲特、芒格、索罗斯等世界顶级投资大师的智慧，通过AI模拟激烈辩论，为您的投资决策提供多角度专业参考',
-    applicationCategory: 'FinanceApplication',
-    operatingSystem: 'Web',
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'CNY',
-    },
-  };
+  const jsonLd = complianceMode
+    ? {
+        '@context': 'https://schema.org',
+        '@type': 'WebApplication',
+        name: '大师吵股 · 投研工作台',
+        alternateName: 'AI财经数据与投研工作台',
+        description: '提供大师PK研究版、巴菲特的早餐研究版、基础面研究、财报事实解读、供应链研究、行业周期分析、自选股与指数统计；不提供证券投资咨询、个股推荐或买卖建议',
+        applicationCategory: 'FinanceApplication',
+        operatingSystem: 'Web',
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'CNY' },
+      }
+    : {
+        '@context': 'https://schema.org',
+        '@type': 'WebApplication',
+        name: '大师吵股',
+        alternateName: '世界投资大师智囊团',
+        description: '汇聚巴菲特、芒格、索罗斯等世界顶级投资大师的智慧，通过AI模拟激烈辩论，为您的投资决策提供多角度专业参考',
+        applicationCategory: 'FinanceApplication',
+        operatingSystem: 'Web',
+        offers: {
+          '@type': 'Offer',
+          price: '0',
+          priceCurrency: 'CNY',
+        },
+      };
 
   const [theme, setTheme] = useState('white'); // 默认纯白；SSR 与首帧一致，挂载后 effect 再读 localStorage
   // 语言：默认跟随浏览器语言（中文优先）
@@ -266,23 +296,29 @@ export default function Home() {
   const [selected, setSelected] = useState(() => new Set(['buffett', 'munger', 'soros', 'lynch', 'dalio']));
   // 顶部 Tab：提问智囊团 / 早餐圆桌（同页切换，圆桌首次激活后常驻挂载以保留状态）
   const [tab, setTab] = useState('ask');
-  const [toolboxTab, setToolboxTab] = useState(DEFAULT_TOOLBOX_TAB);
+  const [toolboxTab, setToolboxTab] = useState(complianceMode ? 'fundamental' : DEFAULT_TOOLBOX_TAB);
   const [mountedTabs, setMountedTabs] = useState(() => new Set(['ask']));
   const [mountedToolboxTabs, setMountedToolboxTabs] = useState(() => new Set());
+  const initialTabResolvedRef = useRef(false);
   const markTabMounted = useCallback((nextTab) => {
     if (!nextTab) return;
+    if (complianceMode && !isComplianceSafeTab(nextTab)) return;
+    if (nextTab === 'master-league' && !canUseMasterLeague) return;
     setMountedTabs((prev) => (prev.has(nextTab) ? prev : new Set(prev).add(nextTab)));
-  }, []);
+  }, [complianceMode, canUseMasterLeague]);
   const markToolboxMounted = useCallback((nextTool) => {
     if (!isToolboxTab(nextTool)) return;
+    if (complianceMode && !isComplianceSafeToolboxTab(nextTool)) return;
+    if (nextTool === 'zen' && !canUseZen) return;
     setMountedToolboxTabs((prev) => (prev.has(nextTool) ? prev : new Set(prev).add(nextTool)));
-  }, []);
+  }, [complianceMode, canUseZen]);
 
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [complianceRefusal, setComplianceRefusal] = useState('');
   const [profileMaster, setProfileMaster] = useState(null);
   const [customMasters, setCustomMasters] = useState([]); // 邀请的虚拟大师
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -321,6 +357,7 @@ export default function Home() {
   const [revealStepLegacy, setRevealStepLegacy] = useState(0);
   const fetchInProgressRef = useRef(false);
   const goTimeoutRef = useRef(null);
+  const roundChargeKeyRef = useRef('');
   const snapshotRef = useRef(''); // 信息层梳理生成的快照（随每条请求带给 /api/chat）
   // 小白解释：点击某条大师发言 → 浮层用大白话解释术语与思路
   const [explain, setExplain] = useState(null); // { master, content, keyPoint }
@@ -388,8 +425,8 @@ export default function Home() {
       }))
       .filter((g) => g.masters.length);
   }, [filteredGroups, masterQuery]);
-  const CUSTOM_KEY = 'custom-masters-v1';
-  const HISTORY_KEY = 'debate-history-v1';
+  const CUSTOM_KEY = complianceMode ? 'custom-masters-compliance-disabled-v1' : 'custom-masters-v1';
+  const HISTORY_KEY = complianceMode ? 'debate-history-compliance-v1' : 'debate-history-v1';
   const currentSessionIdRef = useRef(null);
 
   // 兼容追问：追问仍用「预加载一整段」再逐条展示，用 rounds 生成 blocks
@@ -451,14 +488,49 @@ export default function Home() {
   // ─── 讨论持久化（#6）：刷新/重开页面可恢复最近一场 ───
   // Tab：从 URL ?tab=breakfast 恢复；切换时同步 URL（不跳转）
   useEffect(() => {
+    if (!complianceMode && !featureAccessReady) return;
+    if (initialTabResolvedRef.current) return;
+    initialTabResolvedRef.current = true;
     try {
       const params = new URLSearchParams(window.location.search);
       const t = params.get('tab');
       const tool = params.get('tool');
       let savedTool = '';
       try { savedTool = localStorage.getItem('thinktank_toolbox_tab') || ''; } catch (e) { /* ignore */ }
+      if (complianceMode) {
+        if (t === 'toolbox' || isToolboxTab(t)) {
+          const candidate = isToolboxTab(tool) ? tool : isToolboxTab(t) ? t : isToolboxTab(savedTool) ? savedTool : 'fundamental';
+          const nextTool = isComplianceSafeToolboxTab(candidate) ? candidate : 'fundamental';
+          setToolboxTab(nextTool);
+          markTabMounted('toolbox');
+          markToolboxMounted(nextTool);
+          setTab('toolbox');
+        } else if (t === 'pools') {
+          markTabMounted('pools');
+          setTab('pools');
+        } else if (t === 'breakfast') {
+          markTabMounted('breakfast');
+          setTab('breakfast');
+        } else if (t === 'industry-cycle') {
+          markTabMounted('industry-cycle');
+          setTab('industry-cycle');
+        } else if (t === 'index-dewater') {
+          markTabMounted('index-dewater');
+          setTab('index-dewater');
+        } else {
+          setTab('ask');
+          if (t) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('tab');
+            url.searchParams.delete('tool');
+            window.history.replaceState({}, '', url.toString());
+          }
+        }
+        return;
+      }
       if (t === 'toolbox' || isToolboxTab(t)) {
-        const nextTool = isToolboxTab(tool) ? tool : isToolboxTab(t) ? t : isToolboxTab(savedTool) ? savedTool : DEFAULT_TOOLBOX_TAB;
+        let nextTool = isToolboxTab(tool) ? tool : isToolboxTab(t) ? t : isToolboxTab(savedTool) ? savedTool : DEFAULT_TOOLBOX_TAB;
+        if (nextTool === 'zen' && !canUseZen) nextTool = DEFAULT_TOOLBOX_TAB;
         setToolboxTab(nextTool);
         markTabMounted('toolbox');
         markToolboxMounted(nextTool);
@@ -476,11 +548,19 @@ export default function Home() {
         markTabMounted('index-dewater');
         setTab('index-dewater');
       } else if (t === 'master-league') {
-        markTabMounted('master-league');
-        setTab('master-league');
+        if (canUseMasterLeague) {
+          markTabMounted('master-league');
+          setTab('master-league');
+        } else {
+          setTab('ask');
+          const url = new URL(window.location.href);
+          url.searchParams.delete('tab');
+          url.searchParams.delete('tool');
+          window.history.replaceState({}, '', url.toString());
+        }
       }
     } catch (e) { /* ignore */ }
-  }, [markTabMounted, markToolboxMounted]);
+  }, [markTabMounted, markToolboxMounted, complianceMode, featureAccessReady, canUseMasterLeague, canUseZen]);
   // BYOK：注册全局"需要配置 Key"回调（各功能组件触发）
   useEffect(() => {
     setOnNeedConfig(() => setAiSettingsOpen(true));
@@ -495,23 +575,33 @@ export default function Home() {
 
   const switchToolboxTab = (nextTool) => {
     if (!isToolboxTab(nextTool)) return;
-    setToolboxTab(nextTool);
+    let resolvedTool = complianceMode && !isComplianceSafeToolboxTab(nextTool) ? 'fundamental' : nextTool;
+    if (resolvedTool === 'zen' && !canUseZen) resolvedTool = DEFAULT_TOOLBOX_TAB;
+    setToolboxTab(resolvedTool);
     markTabMounted('toolbox');
-    markToolboxMounted(nextTool);
+    markToolboxMounted(resolvedTool);
     setTab('toolbox');
-    try { localStorage.setItem('thinktank_toolbox_tab', nextTool); } catch (e) { /* ignore */ }
+    if (!complianceMode) {
+      try { localStorage.setItem('thinktank_toolbox_tab', resolvedTool); } catch (e) { /* ignore */ }
+    }
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', 'toolbox');
-      url.searchParams.set('tool', nextTool);
+      url.searchParams.set('tool', resolvedTool);
       window.history.replaceState({}, '', url.toString());
     } catch (e) { /* ignore */ }
   };
 
   const switchTab = (next) => {
-    const legacyToolboxTab = isToolboxTab(next) ? next : '';
-    const resolvedNext = legacyToolboxTab ? 'toolbox' : next;
-    const nextToolboxTab = legacyToolboxTab || toolboxTab;
+    let legacyToolboxTab = isToolboxTab(next) ? next : '';
+    if (complianceMode && legacyToolboxTab && !isComplianceSafeToolboxTab(legacyToolboxTab)) legacyToolboxTab = 'fundamental';
+    if (legacyToolboxTab === 'zen' && !canUseZen) legacyToolboxTab = DEFAULT_TOOLBOX_TAB;
+    let resolvedNext = legacyToolboxTab ? 'toolbox' : next;
+    if (complianceMode && !isComplianceSafeTab(resolvedNext)) resolvedNext = 'ask';
+    if (resolvedNext === 'master-league' && !canUseMasterLeague) resolvedNext = 'ask';
+    const requestedToolboxTab = legacyToolboxTab || toolboxTab;
+    let nextToolboxTab = complianceMode && !isComplianceSafeToolboxTab(requestedToolboxTab) ? 'fundamental' : requestedToolboxTab;
+    if (nextToolboxTab === 'zen' && !canUseZen) nextToolboxTab = DEFAULT_TOOLBOX_TAB;
     if (legacyToolboxTab) setToolboxTab(legacyToolboxTab);
     markTabMounted(resolvedNext);
     if (resolvedNext === 'toolbox') markToolboxMounted(nextToolboxTab);
@@ -521,7 +611,9 @@ export default function Home() {
       if (resolvedNext === 'toolbox') {
         url.searchParams.set('tab', 'toolbox');
         url.searchParams.set('tool', nextToolboxTab);
-        try { localStorage.setItem('thinktank_toolbox_tab', nextToolboxTab); } catch (e) { /* ignore */ }
+        if (!complianceMode) {
+          try { localStorage.setItem('thinktank_toolbox_tab', nextToolboxTab); } catch (e) { /* ignore */ }
+        }
       } else if (resolvedNext === 'breakfast' || resolvedNext === 'pools' || resolvedNext === 'industry-cycle' || resolvedNext === 'index-dewater' || resolvedNext === 'master-league') {
         url.searchParams.set('tab', resolvedNext);
         url.searchParams.delete('tool');
@@ -533,9 +625,17 @@ export default function Home() {
     } catch (e) { /* ignore */ }
   };
 
+  // 登录态变化后立即收回白名单功能；当前正停留在受限页时回到安全页面。
+  useEffect(() => {
+    if (!featureAccessReady) return;
+    if (!complianceMode && tab === 'master-league' && !canUseMasterLeague) switchTab('ask');
+    if (!complianceMode && tab === 'toolbox' && toolboxTab === 'zen' && !canUseZen) switchToolboxTab(DEFAULT_TOOLBOX_TAB);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featureAccessReady, complianceMode, tab, toolboxTab, canUseMasterLeague, canUseZen]);
+
   const drawerResize = useDrawerResize();
 
-  const STORAGE_KEY = 'master-debate-state-v1';
+  const STORAGE_KEY = complianceMode ? 'master-debate-compliance-state-v1' : 'master-debate-state-v1';
 
   // 恢复上次讨论（仅首次挂载）：URL 指定大师 > 本地历史 > 随机 5 位
   useEffect(() => {
@@ -618,6 +718,7 @@ export default function Home() {
     setRevealStepLegacy(0);
     setFollowUpInput('');
     setError('');
+    setComplianceRefusal('');
   }, []);
 
   // ─── 邀请大师（虚拟大师） ───
@@ -842,6 +943,11 @@ export default function Home() {
   const currentLenRounds = currentTextRounds.length;
   const currentText = (useStreamingMode ? currentTextStreaming : currentTextRounds) ?? '';
   const currentLen = (useStreamingMode ? currentLenStreaming : currentLenRounds) ?? 0;
+  const resultOutputComplete = Boolean(result) && !loading && !loadingFollowUp && (
+    useStreamingMode
+      ? !currentBlock && sequence.length > 0 && completedBlocks.length >= sequence.length
+      : !currentBlockFromRounds && revealStepLegacy >= blocksFromRounds.length
+  );
 
   // 预加载模式：先「正在输入」再打字，打完进下一条
   useEffect(() => {
@@ -881,11 +987,17 @@ export default function Home() {
 
   const invMap = Object.fromEntries(allMasters.map(i => [i.id, i]));
 
-  const getResponseText = useCallback(async (messages, userQuery, snapshot) => {
-    const res = await fetch('/api/chat', {
+  const getResponseText = useCallback(async (messages, userQuery, snapshot, charge = null) => {
+    const res = await membershipFetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, query: userQuery || undefined, snapshot: snapshot || undefined, aiConfig: getAiConfig() }),
+      body: JSON.stringify({
+        messages,
+        query: userQuery || undefined,
+        snapshot: snapshot || undefined,
+        aiConfig: getAiConfig(),
+        ...(charge ? { chargeFeature: charge.feature, chargeKey: charge.chargeKey } : {}),
+      }),
     });
     if (!res.ok) {
       const e = await res.json().catch(() => ({}));
@@ -1008,8 +1120,8 @@ export default function Home() {
     setExplainWarn('');
   }, []);
 
-  const doRequest = useCallback(async (messages, userQuery, snapshot) => {
-    const text = await getResponseText(messages, userQuery, snapshot);
+  const doRequest = useCallback(async (messages, userQuery, snapshot, charge = null) => {
+    const text = await getResponseText(messages, userQuery, snapshot, charge);
     const parsed = safeJsonParse(text);
     if (!parsed) {
       // 没返回合法 JSON：把整段文本当成一次总结性发言兜底，避免完全没回应
@@ -1042,8 +1154,8 @@ export default function Home() {
     const run = async () => {
       try {
         if (step.type === 'hostOpening') {
-          const prompt = buildOpeningOnlyPrompt(query, host, investors);
-          const text = await getResponseText([{ role: 'user', content: prompt }], query, snapshotRef.current);
+          const prompt = buildOpeningOnlyPrompt(query, host, investors, complianceMode);
+          const text = await getResponseText([{ role: 'user', content: prompt }], query, snapshotRef.current, { feature: 'master_pk', chargeKey: roundChargeKeyRef.current });
           setCurrentBlock(b => b ? { ...b, content: text.replace(/^["']|["']$/g, '') } : b);
         } else if (step.type === 'speech') {
           const previousParts = completedBlocks.map(b => {
@@ -1054,24 +1166,24 @@ export default function Home() {
           // 单聊：用「小专题」式问答；群聊：用辩论式发言
           const soloSpeech = investors.length === 1;
           const prompt = soloSpeech
-            ? buildChatPrompt(query, invMapLocal[step.speakerId] || investors[0])
-            : buildOneSpeechPrompt(query, investors, previousParts, step.speakerId);
-          const text = await getResponseText([{ role: 'user', content: prompt }], query, snapshotRef.current);
+            ? buildChatPrompt(query, invMapLocal[step.speakerId] || investors[0], complianceMode)
+            : buildOneSpeechPrompt(query, investors, previousParts, step.speakerId, complianceMode);
+          const text = await getResponseText([{ role: 'user', content: prompt }], query, snapshotRef.current, { feature: 'master_pk', chargeKey: roundChargeKeyRef.current });
           let parsed;
           parsed = parseChatResult(text, step.speakerId);
           setCurrentBlock(c => c ? { ...c, content: parsed } : c);
         } else if (step.type === 'hostClosing') {
           const opening = completedBlocks.find(b => b.type === 'hostOpening')?.content || '';
           const discussionSummary = completedBlocks.filter(b => b.type === 'speech').map(b => `${invMapLocal[b.speakerId]?.name}: ${b.content?.content?.slice(0, 50)}...`).join('；');
-          const prompt = buildClosingOnlyPrompt(query, host?.name || '主持人', opening, discussionSummary);
-          const text = await getResponseText([{ role: 'user', content: prompt }], query, snapshotRef.current);
+          const prompt = buildClosingOnlyPrompt(query, host?.name || '主持人', opening, discussionSummary, complianceMode);
+          const text = await getResponseText([{ role: 'user', content: prompt }], query, snapshotRef.current, { feature: 'master_pk', chargeKey: roundChargeKeyRef.current });
           setCurrentBlock(b => b ? { ...b, content: text.replace(/^["']|["']$/g, '') } : b);
         } else if (step.type === 'verdict') {
           const opening = completedBlocks.find(b => b.type === 'hostOpening')?.content || '';
           const closing = completedBlocks.find(b => b.type === 'hostClosing')?.content || '';
           const discussionText = completedBlocks.filter(b => b.type === 'speech').map(b => b.content?.content).join('\n');
-          const prompt = buildVerdictOnlyPrompt(query, opening, discussionText, closing);
-          const text = await getResponseText([{ role: 'user', content: prompt }], query, snapshotRef.current);
+          const prompt = buildVerdictOnlyPrompt(query, opening, discussionText, closing, complianceMode);
+          const text = await getResponseText([{ role: 'user', content: prompt }], query, snapshotRef.current, { feature: 'master_pk', chargeKey: roundChargeKeyRef.current });
           const parsed = safeJsonParse(text) || {};
           setCurrentBlock(b => b ? { ...b, content: parsed } : b);
         }
@@ -1085,7 +1197,7 @@ export default function Home() {
       fetchInProgressRef.current = false;
     };
     run();
-  }, [useStreamingMode, stepIndex, sequence, currentBlock, result, query, completedBlocks, getResponseText]);
+  }, [useStreamingMode, stepIndex, sequence, currentBlock, result, query, completedBlocks, getResponseText, complianceMode]);
 
   // 逐条模式：收到内容后先「正在输入」再打字
   useEffect(() => {
@@ -1138,6 +1250,15 @@ export default function Home() {
 
   const go = useCallback(async (force = false) => {
     if (!query.trim()) { setError(t('summonErrorNoQuestion')); return; }
+    if (complianceMode) {
+      const advice = detectDirectAdviceRequest(query);
+      if (advice.blocked) {
+        setError('');
+        setNotice('');
+        setComplianceRefusal(query.trim());
+        return;
+      }
+    }
     let effectiveSelected = selected;
     // 未手动选择 → 提交时按问题自动匹配最合适的大师（结果同步到 UI）
     if (effectiveSelected.size === 0) {
@@ -1164,6 +1285,7 @@ export default function Home() {
 
     setError('');
     setNotice('');
+    setComplianceRefusal('');
     snapshotRef.current = '';
     currentSessionIdRef.current = Date.now();
     if (goTimeoutRef.current) clearTimeout(goTimeoutRef.current);
@@ -1196,6 +1318,7 @@ export default function Home() {
       snapshotRef.current = '';
     }
 
+    roundChargeKeyRef.current = newChargeKey('masterpk');
     const investors = allMasters.filter(i => effectiveSelected.has(i.id));
     const isSolo = effectiveSelected.size === 1; // 1 位大师 = 一对一深聊
     const host = isSolo ? investors[0] : investors[Math.floor(Math.random() * investors.length)];
@@ -1217,7 +1340,7 @@ export default function Home() {
       setCurrentBlock({ type: isSolo ? 'speech' : 'hostOpening', speakerId: host.id });
       setLoading(false);
     }, showLoadingMinMs);
-  }, [query, selected, allMasters, fetchMatchedIds]);
+  }, [query, selected, allMasters, fetchMatchedIds, complianceMode]);
   const goRef = useRef(null);
   goRef.current = go;
 
@@ -1258,8 +1381,20 @@ export default function Home() {
   const sendFollowUp = useCallback(async () => {
     const msg = followUpInput.trim();
     if (!msg || !result || loadingFollowUp) return;
+    if (complianceMode) {
+      const advice = detectDirectAdviceRequest(msg);
+      if (advice.blocked) {
+        setError('');
+        const refusalVerdict = { summary: COMPLIANCE_REFUSAL_MESSAGE, consensus: '', mainRisk: '', verification: '' };
+        setRounds(prev => [...prev, { type: 'followUp', userMsg: msg, discussion: [], verdict: refusalVerdict }]);
+        setFollowUpInput('');
+        setRevealStepLegacy(9999);
+        return;
+      }
+    }
     const investors = result.investors;
     const prevSummary = result.verdict?.summary || '（无）';
+    const followCharge = { feature: 'master_pk_followup', chargeKey: newChargeKey('mpfollowup') };
     setError(''); // 清掉旧错误
     // 先乐观地把追问插入到对话中，避免长时间空白
     setRounds(prev => [...prev, { type: 'followUp', userMsg: msg, discussion: [], verdict: {} }]);
@@ -1280,14 +1415,15 @@ export default function Home() {
       if (investors.length === 1) {
         // 点对点深聊：直接问答，不输出裁决
         const text = await getResponseText(
-          [{ role: 'user', content: buildChatPrompt(msg, investors[0]) }],
+          [{ role: 'user', content: buildChatPrompt(msg, investors[0], complianceMode) }],
           query,
           mergedSnapshot,
+          followCharge,
         );
         parsedDiscussion = [parseChatResult(text, investors[0].id)];
       } else {
-        const payload = buildFollowUpPrompt(prevSummary, msg, investors);
-        const parsed = await doRequest([{ role: 'user', content: payload }], query, mergedSnapshot);
+        const payload = buildFollowUpPrompt(prevSummary, msg, investors, complianceMode);
+        const parsed = await doRequest([{ role: 'user', content: payload }], query, mergedSnapshot, followCharge);
         parsedDiscussion = parsed.discussion || [];
         parsedVerdict = parsed.verdict || {};
       }
@@ -1313,7 +1449,7 @@ export default function Home() {
       setError(e.message || '追问失败，请重试');
     }
     setLoadingFollowUp(false);
-  }, [followUpInput, result, query, doRequest, loadingFollowUp, getResponseText]);
+  }, [followUpInput, result, query, doRequest, loadingFollowUp, getResponseText, complianceMode]);
 
   // 针对某位大师的发言回复 → 大师回辩（复用 followUp 轮次 + 打字机揭示）
   // 举手提问：打开侧边浮层，与某位大师单聊
@@ -1359,6 +1495,14 @@ export default function Home() {
     if (!msg || !replyDrawer?.master || replyLoading) return;
     const master = replyDrawer.master;
     setError('');
+    if (complianceMode) {
+      const advice = detectDirectAdviceRequest(msg);
+      if (advice.blocked) {
+        setReplyInput('');
+        setReplyMessages((prev) => [...prev, { role: 'user', text: msg }, { role: 'master', text: COMPLIANCE_REFUSAL_MESSAGE }]);
+        return;
+      }
+    }
     setReplyInput('');
     setReplyMessages((prev) => [...prev, { role: 'user', text: msg }]);
     setReplyLoading(true);
@@ -1375,9 +1519,10 @@ export default function Home() {
         lastSpeech ? `${master.name}此前说：${String(lastSpeech.content || '').slice(0, 200)}` : '',
       ].filter(Boolean).join('\n');
       const text = await getResponseText(
-        [{ role: 'user', content: buildReplyPrompt(query, master, msg, context) }],
+        [{ role: 'user', content: buildReplyPrompt(query, master, msg, context, complianceMode) }],
         query,
         mergedSnapshot,
+        { feature: 'master_reply', chargeKey: newChargeKey('mpreply') },
       );
       const parsed = parseChatResult(text, master.id);
       setPendingReply({ text: parsed.content, keyPoint: parsed.keyPoint });
@@ -1385,7 +1530,7 @@ export default function Home() {
       setReplyMessages((prev) => [...prev, { role: 'master', text: `⚠️ ${e.message || '回复失败，请重试'}` }]);
     }
     setReplyLoading(false);
-  }, [replyInput, replyDrawer, result, query, getResponseText, replyLoading]);
+  }, [replyInput, replyDrawer, result, query, getResponseText, replyLoading, complianceMode]);
 
 
 
@@ -1393,11 +1538,12 @@ export default function Home() {
 
   return (
     <AuthProvider>
+      <MembershipProvider>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <div className="page-root">
+      <div className={`page-root${complianceMode ? ' compliance-mode' : ''}`}>
       <div className={`bg-master-layer${tab === 'breakfast' ? ' bg-breakfast' : ''}`} aria-hidden="true">
         <img src={tab === 'breakfast' ? '/bg-breakfast.jpg' : tab === 'toolbox' && toolboxTab === 'munger' ? '/bg-munger.jpg?v=12' : tab === 'toolbox' && toolboxTab === 'fundamental' ? '/bg-munger.jpg?v=12' : tab === 'toolbox' && toolboxTab === 'naval' ? '/bg-naval.jpg' : tab === 'toolbox' && toolboxTab === 'strategy-gallery' ? '/bg-debate.webp' : tab === 'pools' || tab === 'master-league' ? '/bg-debate.webp' : '/bg-argue.jpg'} alt="" />
       </div>
@@ -1423,11 +1569,13 @@ export default function Home() {
       <div className="app-shell">
         <aside className="app-sidebar">
           <div className="sb-brand">
-            <h1 className="sb-brand-title">{t('title')}</h1>
-            <p className="sb-brand-desc">{String(t('subtitle')).split('·').join('\n')}</p>
+            <h1 className="sb-brand-title">{complianceMode ? t('complianceMobileBrandTitle') : t('title')}</h1>
+            <p className="sb-brand-desc">{complianceMode ? t('complianceBrandDescShort') : String(t('subtitle')).split('·').join('\n')}</p>
           </div>
           <SidebarNav tab={tab} onSwitch={switchTab} t={t} />
           <div className="app-sidebar-foot">
+        <SponsorWidget variant="sidebar" />
+        <ContactEntry />
         <div className="sb-foot-row">
           <button
             type="button"
@@ -1481,8 +1629,8 @@ export default function Home() {
         </div>
         </div>
         </aside>
-        <div className="app-main">
-      
+        <div className={`app-main${tab === 'ask' ? ' app-main-chat' : ''}`}>
+      {complianceMode && <ComplianceBanner t={t} />}
 
       <div className={`main-layout${tab === 'ask' ? '' : ' ws-hidden'}`}>
         <aside className="sidebar">
@@ -1496,9 +1644,11 @@ export default function Home() {
               </div>
               <MiniBtn subtle onClick={() => setSelected(new Set())}><span aria-hidden="true">✕</span>{t('membersClear')}</MiniBtn>
             </div>
-            <button type="button" className="invite-entry" onClick={openInvite}>
-              <span className="ie-icon">✦</span> 邀请一位大师
-            </button>
+            {!complianceMode && (
+              <button type="button" className="invite-entry" onClick={openInvite}>
+                <span className="ie-icon">✦</span> 邀请一位大师
+              </button>
+            )}
             <div className="mobile-sel-chips" aria-label="已选大师">
               {allMasters.filter((m) => selected.has(m.id)).slice(0, 12).map((m) => (
                 <span key={m.id} className="mobile-sel-chip" title={m.name}>
@@ -1600,8 +1750,8 @@ export default function Home() {
           <Card title={t('askLabel')} accent="var(--accent)">
             <textarea
               value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder={t('askPlaceholder')}
+              onChange={e => { setQuery(e.target.value); if (complianceRefusal) setComplianceRefusal(''); if (notice) setNotice(''); }}
+              placeholder={complianceMode ? '例如：分析贵州茅台的商业模式、现金流、竞争格局和主要风险' : t('askPlaceholder')}
               className="question-input"
               disabled={loading}
             />
@@ -1626,14 +1776,22 @@ export default function Home() {
               </div>
             )}
 
-            {!loading && !result && (
-              <div className="empty-state">
-                <div className="empty-icon">⚖️</div>
-                <p>{t('emptyHint')}</p>
+            {!loading && complianceMode && complianceRefusal && (
+              <div className="verdict-block compliance-refusal" role="alert">
+                <div className="verdict-title">不支持个股推荐与交易判断</div>
+                <p className="verdict-summary">{COMPLIANCE_REFUSAL_MESSAGE}</p>
+                <div className="verdict-risk">已收到你的问题：「{complianceRefusal}」。当前模式只能整理公开事实、研究方法、风险与待核验问题，不能给买卖、目标价、仓位或收益预测。</div>
               </div>
             )}
 
-            {!loading && result && (
+            {!loading && !result && !complianceRefusal && (
+              <div className="empty-state">
+                <div className="empty-icon">⚖️</div>
+                <p>{complianceMode ? '选择成员，输入研究问题，让不同视角帮你梳理事实、分歧与风险。' : t('emptyHint')}</p>
+              </div>
+            )}
+
+            {!loading && result && !(complianceMode && complianceRefusal) && (
               <div
                 className="discussion-container"
                 onClick={() => {
@@ -1672,7 +1830,14 @@ export default function Home() {
                             <div className="speech-meta">
                               <span className="speech-name">{inv.name}</span>
                               <span className="speech-title">{inv.title}</span>
-                              <span className="speech-stance" style={{ borderColor: st.border, color: st.color, background: st.bg }}>{st.label}</span>
+                              <span
+                                className="speech-stance"
+                                style={complianceMode
+                                  ? { borderColor: 'var(--border-subtle)', color: 'var(--text-muted)', background: 'var(--bg-input)' }
+                                  : { borderColor: st.border, color: st.color, background: st.bg }}
+                              >
+                                {complianceMode ? 'AI 方法模拟' : st.label}
+                              </span>
                             </div>
                             <div className="speech-content">
                               {renderExplainText(msg.content)}
@@ -1696,6 +1861,17 @@ export default function Home() {
                     {block.type === 'verdict' && (() => {
                       const v = block.verdict ?? block.content;
                       if (!v) return null;
+                      if (complianceMode) {
+                        return (
+                          <div className="verdict-block">
+                            <div className="verdict-title">智囊团研究纪要</div>
+                            <p className="verdict-summary">{v.summary}</p>
+                            {v.consensus && <div className="verdict-consensus">🧭 事实/方法共识：{v.consensus}</div>}
+                            {v.mainRisk && <div className="verdict-risk">⚠️ 主要风险：{v.mainRisk}</div>}
+                            {v.verification && <div className="verdict-risk">🔎 待验证：{v.verification}</div>}
+                          </div>
+                        );
+                      }
                       const votes = countVotes(blocks);
                       return (
                         <div className="verdict-block">
@@ -1778,7 +1954,14 @@ export default function Home() {
                             <div className="speech-meta">
                               <span className="speech-name">{inv.name}</span>
                               <span className="speech-title">{inv.title}</span>
-                              <span className="speech-stance" style={{ borderColor: st.border, color: st.color, background: st.bg }}>{st.label}</span>
+                              <span
+                                className="speech-stance"
+                                style={complianceMode
+                                  ? { borderColor: 'var(--border-subtle)', color: 'var(--text-muted)', background: 'var(--bg-input)' }
+                                  : { borderColor: st.border, color: st.color, background: st.bg }}
+                              >
+                                {complianceMode ? 'AI 方法模拟' : st.label}
+                              </span>
                             </div>
                             <div className="speech-content">
                               {done ? renderExplainText(currentText) : (<>{currentText.slice(0, typeCharIndex)}{!done && <span className="caret" />}</>)}
@@ -1798,6 +1981,21 @@ export default function Home() {
                     {typingPhase === 'content' && currentBlock.type === 'verdict' && (() => {
                       const v = currentBlock.verdict ?? currentBlock.content;
                       if (!v) return null;
+                      if (complianceMode) {
+                        return (
+                          <div className="verdict-block">
+                            <div className="verdict-title">智囊团研究纪要</div>
+                            <p className="verdict-summary">{currentText.slice(0, typeCharIndex)}{typeCharIndex < currentLen && <span className="caret" />}</p>
+                            {typeCharIndex >= currentLen && (
+                              <>
+                                {v.consensus && <div className="verdict-consensus">🧭 事实/方法共识：{v.consensus}</div>}
+                                {v.mainRisk && <div className="verdict-risk">⚠️ 主要风险：{v.mainRisk}</div>}
+                                {v.verification && <div className="verdict-risk">🔎 待验证：{v.verification}</div>}
+                              </>
+                            )}
+                          </div>
+                        );
+                      }
                       const votes = countVotes(blocks);
                       return (
                         <div className="verdict-block">
@@ -1825,6 +2023,7 @@ export default function Home() {
                   </div>
                 )}
 
+                {resultOutputComplete && <RewardButton />}
                 <div className="followup-section">
                   <label className="followup-label">{t('followupLabel')}</label>
                   <div className="followup-row">
@@ -1869,10 +2068,10 @@ export default function Home() {
         <div className={`mg-workspace-wrap toolbox-workspace${tab === 'toolbox' ? '' : ' ws-hidden'}`}>
           <ToolboxTabs active={toolboxTab} onChange={switchToolboxTab} t={t} />
           {mountedToolboxTabs.has('munger') && <div id="toolbox-panel-munger" role="tabpanel" aria-labelledby="toolbox-tab-munger" className={toolboxTab === 'munger' ? '' : 'ws-hidden'}><MungerFinance /></div>}
-          {mountedToolboxTabs.has('zen') && <div id="toolbox-panel-zen" role="tabpanel" aria-labelledby="toolbox-tab-zen" className={toolboxTab === 'zen' ? '' : 'ws-hidden'}><ZenShortTerm /></div>}
+          {!complianceMode && canUseZen && mountedToolboxTabs.has('zen') && <div id="toolbox-panel-zen" role="tabpanel" aria-labelledby="toolbox-tab-zen" className={toolboxTab === 'zen' ? '' : 'ws-hidden'}><ZenShortTerm /></div>}
           {mountedToolboxTabs.has('naval') && <div id="toolbox-panel-naval" role="tabpanel" aria-labelledby="toolbox-tab-naval" className={toolboxTab === 'naval' ? '' : 'ws-hidden'}><NavalAcademy /></div>}
           {mountedToolboxTabs.has('fundamental') && <div id="toolbox-panel-fundamental" role="tabpanel" aria-labelledby="toolbox-tab-fundamental" className={toolboxTab === 'fundamental' ? '' : 'ws-hidden'}><CrocodileFundamental /></div>}
-          {mountedToolboxTabs.has('strategy-gallery') && <div id="toolbox-panel-strategy-gallery" role="tabpanel" aria-labelledby="toolbox-tab-strategy-gallery" className={toolboxTab === 'strategy-gallery' ? '' : 'ws-hidden'}><StrategyGallery /></div>}
+          {!complianceMode && mountedToolboxTabs.has('strategy-gallery') && <div id="toolbox-panel-strategy-gallery" role="tabpanel" aria-labelledby="toolbox-tab-strategy-gallery" className={toolboxTab === 'strategy-gallery' ? '' : 'ws-hidden'}><StrategyGallery /></div>}
           {mountedToolboxTabs.has('supply-chain') && <div id="toolbox-panel-supply-chain" role="tabpanel" aria-labelledby="toolbox-tab-supply-chain" className={toolboxTab === 'supply-chain' ? '' : 'ws-hidden'}><SupplyChainBottleneck /></div>}
         </div>
       )}
@@ -1889,7 +2088,7 @@ export default function Home() {
         </div>
       )}
 
-      {mountedTabs.has('master-league') && (
+      {!complianceMode && canUseMasterLeague && mountedTabs.has('master-league') && (
         <div className={`mg-workspace-wrap${tab === 'master-league' ? '' : ' ws-hidden'}`}>
           <MasterLeague customMasters={customMasters} onAddCustomMaster={registerCustomMaster} />
         </div>
@@ -1898,7 +2097,7 @@ export default function Home() {
 
 
 
-      <footer className="page-disclaimer">{t('disclaimer')}</footer>
+      <footer className="page-disclaimer">{t(complianceMode ? 'complianceDisclaimer' : 'disclaimer')}</footer>
         </div>
       </div>
 
@@ -2180,6 +2379,7 @@ export default function Home() {
 
       
       </div>
+      </MembershipProvider>
     </AuthProvider>
   );
 }

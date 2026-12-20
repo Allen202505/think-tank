@@ -14,6 +14,10 @@ export const STANCES = {
 // 辩论基调
 const MODE_RULES = '整体基调：**真实互怼、火药味十足**。你说一句我顶一句，后发言者要直接反驳、引用前一位的原话再批驳，形成互相 PK、有争吵感的对话。';
 
+const COMPLIANCE_STYLE_NOTE = '这是 AI 对公开方法论的研究讨论，不代表任何真实人物本人。可以保留该人物或视角的表达风格、比喻和争辩感，但不得声称是其本人当前观点、持仓或建议。';
+const COMPLIANCE_NO_ADVICE = '只讨论事实、研究方法、证据差异、风险和待验证问题；不得给出买入、卖出、持有、加仓、减仓、目标价、买入区间、仓位、止损止盈、涨跌或收益预测，也不得推荐具体股票、输出股票排名或投资评级。';
+const COMPLIANCE_VIVID_RULE = '表达要生动形象：保留该流派或研究视角的表达风格，善用比喻、类比或生活化场景把事实和风险讲清楚，但不要像念报表一样堆数字，也不要声称自己是真实人物本人。';
+
 // 大师画像（含虚拟大师的知识域/框架）
 export function masterProfileLine(i) {
   let line = `ID:${i.id} | ${i.name} | 称号:${i.title} | 风格:${i.style} | 性格:${i.personality} | 金句:"${i.quote}"`;
@@ -44,36 +48,52 @@ export function buildDataRule(master) {
   return '用具体数据、估值指标（如 PE/PB/ROE、增速）、历史案例或可比公司等举证，避免只讲空泛观点';
 }
 
-export function buildOpeningOnlyPrompt(question, host, investors) {
+export function buildOpeningOnlyPrompt(question, host, investors, complianceMode = false) {
   const list = investors.map(masterProfileLine).join('\n');
+  if (complianceMode) {
+    return `你是「大师PK」主持人。用户问题：${question}。参与研究视角：${list}。主持人：${host.name}。请只输出主持人的开场白（80-120字），保持风趣、幽默、犀利的风格，点出接下来要从哪些事实、方法和风险角度展开讨论。${COMPLIANCE_STYLE_NOTE}${COMPLIANCE_NO_ADVICE}不要输出任何其他内容、不要 JSON、不要引号，直接输出开场白文本。`;
+  }
   const tone = '风趣、幽默、毒舌，可点名挑事、预言待会要吵起来';
   return `你是「大师吵股」主持人。用户问题：${question}。参与大师：${list}。主持人：${host.name}。请只输出主持人的开场白（80-120字），${tone}。不要输出任何其他内容、不要 JSON、不要引号，直接输出开场白文本。`;
 }
 
-export function buildOneSpeechPrompt(question, investors, previousParts, nextSpeakerId) {
+export function buildOneSpeechPrompt(question, investors, previousParts, nextSpeakerId, complianceMode = false) {
   const list = investors.map(masterProfileLine).join('\n');
   const context = previousParts.map(p => p.type === 'hostOpening' ? `开场白：${p.text}` : p.type === 'speech' ? `${p.investorId}说：${p.content}` : '').filter(Boolean).join('\n');
   const replyStyle = '要直接反驳或回应前面观点，有争吵感';
   const speaker = investors.find(i => i.id === nextSpeakerId);
   const dataRule = buildDataRule(speaker);
+  if (complianceMode) {
+    const safeDataRule = '优先引用公开数据快照中的财务、行情、估值分位或行业数据，说明数据口径和限制；快照没有的精确数字用「大约/约/可能」或「待核验」表述，严禁编造。';
+    return `大师PK · 合规研究讨论。用户问题：${question}。参与研究视角：${list}。此前内容：${context}。请让 ID 为 ${nextSpeakerId} 的视角作为下一位发言，可以回应或反驳前一位的分析方法和证据解释，保持有观点碰撞的讨论感，但争论只围绕事实、逻辑、风险与不确定性。${COMPLIANCE_STYLE_NOTE}${COMPLIANCE_NO_ADVICE}发言要有数据支撑：${safeDataRule}${COMPLIANCE_VIVID_RULE}注意：content 等字符串值里的引号一律使用中文引号「」或“”，禁止英文双引号。只输出一个 JSON，不要其他内容：{"investorId":"${nextSpeakerId}","content":"发言内容120-180字，包含观察、不确定性或待验证问题","keyPoint":"核心问题一句话"}`;
+  }
   const deepDataNote = speaker && speaker.capability
     ? ''
     : '**深度数据**：如果快照里有【深度分析快照】（估值分位、DCF安全边际、龙虎榜游资、研报评级、社交热榜、杀猪盘信号、同行对标），优先引用这些数据点举证，并点明命中项（如「PE处于近5年87%分位」「DCF安全边际-28%」「龙虎榜游资接力」「杀猪盘扫描🟡注意」）。';
   return `大师吵股。用户问题：${question}。参与大师：${list}。此前内容：${context}。请让 ID 为 ${nextSpeakerId} 的大师作为下一位发言，${replyStyle}。${MODE_RULES}**发言必须有数据支撑**：${dataRule}。**表达要求**：${VIVID_RULE}。**时间要求**：如需引用数据，优先引用上面注入的【最新市场数据快照】中的数字；快照里没有的精确数字用「大约/约/可能」等模糊表述，严禁用记忆中的旧数字冒充最新。${deepDataNote}注意：content 等字符串值里的引号一律用中文引号「」或“”，禁止使用英文双引号，防止破坏 JSON 格式。只输出一个 JSON，不要其他内容：{"investorId":"${nextSpeakerId}","stance":"BULL或BEAR或NEUTRAL","content":"发言内容120-180字，含数据或案例举证（尽量用2025口径）","keyPoint":"核心观点一句话"}`;
 }
 
-export function buildClosingOnlyPrompt(question, hostName, opening, discussionSummary) {
+export function buildClosingOnlyPrompt(question, hostName, opening, discussionSummary, complianceMode = false) {
+  if (complianceMode) {
+    return `大师PK · 合规研究讨论。用户问题：${question}。主持人开场白：${opening}。讨论摘要：${discussionSummary}。请主持人（${hostName}）输出散场总结（80-120字），保持风趣、犀利、有画面感的风格，概括这场讨论的主要分歧、已确认事实、风险和仍需验证的问题。${COMPLIANCE_STYLE_NOTE}${COMPLIANCE_NO_ADVICE}不要 JSON 不要引号，直接输出散场总结文本。`;
+  }
   const tone = '风趣毒舌，可总结谁和谁吵得最凶';
   return `大师吵股。用户问题：${question}。主持人开场白：${opening}。讨论摘要：${discussionSummary}。请主持人（${hostName}）输出散场总结（80-120字），${tone}。不要 JSON 不要引号，直接输出散场总结文本。`;
 }
 
-export function buildVerdictOnlyPrompt(question, opening, discussionText, closing) {
+export function buildVerdictOnlyPrompt(question, opening, discussionText, closing, complianceMode = false) {
+  if (complianceMode) {
+    return `大师PK · 合规研究讨论。用户问题：${question}。开场白：${opening}。讨论：${discussionText}。散场：${closing}。请把这场讨论整理成研究纪要，风格生动、清晰，可用一句比喻收尾，但不得形成买卖裁决。${COMPLIANCE_NO_ADVICE}注意：字符串值里的引号一律使用中文引号「」或“”，禁止英文双引号。只输出一个 JSON，不要其他内容：{"summary":"本次讨论纪要约150字","consensus":"事实或方法层面的共识一句话","mainRisk":"主要风险与不确定性一句话","verification":"下一步应核验的问题一句话","followUps":["继续研究的问题1？","继续研究的问题2？"]}`;
+  }
   const style = '综合总结约150字';
   return `大师吵股。用户问题：${question}。开场白：${opening}。讨论：${discussionText}。散场：${closing}。总结要生动有画面感，可用一句金句或比喻收尾。注意：summary 等字符串值里的引号一律用中文引号「」或“”，禁止使用英文双引号。请只输出智囊团裁决的一个 JSON，不要其他内容：{"summary":"${style}","bullCount":数字,"bearCount":数字,"neutralCount":数字,"consensus":"核心共识一句话","mainRisk":"主要风险一句话","valuationNote":"估值结论一句话（基于快照估值分位/DCF/同行对标）","trapWarning":"杀猪盘/异动扫描结论一句话（基于快照杀猪盘扫描）"}`;
 }
 
-export function buildFollowUpPrompt(previousSummary, userFollowUp, investors) {
+export function buildFollowUpPrompt(previousSummary, userFollowUp, investors, complianceMode = false) {
   const list = investors.map(masterProfileLine).join('\n');
+  if (complianceMode) {
+    return `继续「大师PK」同一场合规研究讨论。此前研究纪要：${previousSummary}\n\n用户追问：${userFollowUp}\n\n参与研究视角：\n${list}\n\n请让各位视角针对追问轮流发言、互相补充（每人60-100字），可以引用或反驳前面的观点，但只讨论事实、方法、风险和待验证问题。${COMPLIANCE_STYLE_NOTE}${COMPLIANCE_NO_ADVICE}如需引用数据，优先引用快照中的数字；快照里没有的用「大约/约/可能」或「待核验」表述，严禁编造。\n\n注意：字符串值里的引号一律使用中文引号「」或“”，禁止英文双引号。只输出一个 JSON：{"discussion":[{"investorId":"id","content":"发言内容","keyPoint":"一句话"}],"verdict":{"summary":"更新后的研究纪要","consensus":"事实或方法层面的共识","mainRisk":"主要风险与不确定性","verification":"下一步应核验的问题","followUps":["继续研究的问题1？","继续研究的问题2？"]}}`;
+  }
   return `继续「大师吵股」同一场讨论。${MODE_RULES}此前结论摘要：${previousSummary}
 
 用户追问：${userFollowUp}
@@ -89,16 +109,22 @@ ${list}
 }
 
 // 点对点深聊：单独一位大师直接回答
-export function buildChatPrompt(question, master) {
+export function buildChatPrompt(question, master, complianceMode = false) {
   const profile = masterProfileLine(master);
   const dataRule = buildDataRule(master);
+  if (complianceMode) {
+    return `你是「大师PK」中的 ${master.name}（${master.title}）研究视角，正在与用户进行一对一研究讨论。\n\n你的画像：\n${profile}\n\n用户问题：${question}\n\n要求：\n1. 保留该公开方法论的思维框架和表达风格，但明确这是 AI 方法模拟，不代表本人当前观点或持仓。\n2. 围绕事实、方法、证据、风险和待验证问题展开，篇幅400-550字，结构清晰。${COMPLIANCE_NO_ADVICE}\n3. 数据引用：${dataRule}。优先引用快照数据；快照没有的用「大约/约/可能」或「待核验」表述，严禁编造。\n4. 只输出一个 JSON，不要其他内容：{"content":"研究讨论正文（400-550字）","keyPoint":"核心问题一句话（15-25字）"}。注意：引号一律使用中文引号「」或“”。`;
+  }
   return `你是「大师吵股」中的 ${master.name}（${master.title}），正在与用户一对一深聊。\n\n你的画像：\n${profile}\n\n用户问题：${question}\n\n要求：\n1. 以 ${master.name} 的身份直接、完整地回答用户，语气符合你的性格。\n2. 回答要像一篇「小专题」：先一句话给结论，再按用户关心的维度分节展开（如短期/中期/中长期，或结构/关键位/买卖点），最后给操作或风险提示；结构清晰、娓娓道来，篇幅 400-550 字，避免重复啰嗦。${VIVID_RULE}\n3. 数据引用：${dataRule}。如需引用快照数据，优先引用【最新市场数据快照】；快照里没有的精确数字用「大约/约/可能」等模糊表述，严禁编造或用旧数据冒充最新。\n4. 只输出一个 JSON，不要其他内容：{"content":"小专题正文（400-550字）","keyPoint":"核心观点一句话（15-25字）"}。注意：content/keyPoint 里的引号一律用中文引号「」或“”，禁止英文双引号。`;
 }
 
 // 针对某位大师的发言进行回复，大师回辩（单对单辩论）
-export function buildReplyPrompt(question, master, userReply, context) {
+export function buildReplyPrompt(question, master, userReply, context, complianceMode = false) {
   const profile = masterProfileLine(master);
   const dataRule = buildDataRule(master);
+  if (complianceMode) {
+    return `你是「大师PK」中的 ${master.name}（${master.title}）研究视角，正在和用户进行一对一研究讨论。\n\n你的画像：\n${profile}\n\n背景问题：${question}\n${context ? `\n${context}\n` : ''}\n用户针对你的发言回复：${userReply}\n\n要求：\n1. 保留公开方法论的表达风格，可以反驳或补充，有辩论感但不失礼。${COMPLIANCE_STYLE_NOTE}${COMPLIANCE_NO_ADVICE}\n2. 只回应对方的观点、事实、方法或风险问题，不输出买卖立场或交易位置。\n3. 数据引用：${dataRule}。优先引用快照数据；没有的用「待核验」表述，严禁编造。\n4. 篇幅150-250字。只输出一个 JSON，不要其他内容：{"content":"研究讨论回复","keyPoint":"核心问题一句话（15-25字）"}。注意：引号一律使用中文引号「」或“”。`;
+  }
   return `你是「大师吵股」中的 ${master.name}（${master.title}），正在和用户一对一辩论。
 
 你的画像：
@@ -116,11 +142,11 @@ ${context ? `\n${context}\n` : ''}
 }
 
 // 小白解释：把大师发言翻译成大白话（专业术语 + 思路）
-export function buildExplainPrompt(speechText, master) {
+export function buildExplainPrompt(speechText, master, complianceMode = false) {
   const profile = master
     ? `${master.name}（${master.title || ''}${master.style ? ` · ${master.style}` : ''}）`
     : '这位大师';
-  return `你是「大师吵股」里专门给小白用户做翻译的解说员。用户看不懂下面这位大师的发言，请你把它翻译成小白能听懂的话。
+  return `你是「大师吵股」里专门给小白用户做翻译的解说员。用户看不懂下面这位大师的发言，请你把它翻译成小白能听懂的话。${complianceMode ? '\n合规模式补充要求：只解释术语、方法和推理过程，不评价具体证券，不补充买卖建议、目标价、仓位或收益预测；如果原文出现交易判断，只说明这是投资判断而不是建议。' : ''}
 
 大师：${profile}
 发言原文：
@@ -454,4 +480,119 @@ ${question}
 3. 只输出一个 JSON，不要输出任何其他内容（不要 Markdown 代码块）：
 {"content":"你对追问的回答","hostNote":"主持人一句话补充（可空）"}
 注意：所有引号一律用中文引号「」或“”，禁止使用英文双引号。`;
+}
+
+// ─── 合规研究版：巴菲特的早餐 ─────────────────────────────────────
+function complianceNewsText(news) {
+  return [
+    `【新闻标题】${news.title || ''}`,
+    `【新闻来源】${news.source || ''}｜${news.time || ''}`,
+    `【新闻内容】${news.content || ''}`,
+  ].join('\n');
+}
+
+function complianceGuestsText(guests) {
+  return (guests || [])
+    .map((g, i) => `guest${i}｜${g.master.name}（${g.master.title}）｜视角：${g.groupKey || g.master.style || '研究'}`)
+    .join('\n') || '（无）';
+}
+
+export function buildComplianceQuickTurnPrompt(news, host, guests, turnKey, prevTurns = []) {
+  const newsText = complianceNewsText(news);
+  const prevText = (prevTurns || [])
+    .map((t) => `${t.speaker === 'host' ? host.name : (findSpeakerName(host, guests, t.speaker) || t.speaker)}：${t.text}`)
+    .join('\n');
+  const isSummary = turnKey === 'summary';
+  const isHost = turnKey === 'host_open' || turnKey === 'host_close' || isSummary;
+  const guestIndex = /^guest(\d+)$/.exec(turnKey || '');
+  const speaker = isHost ? host : ((guests[guestIndex ? Number(guestIndex[1]) : 0] || {}).master || host);
+  const instruction = turnKey === 'host_open'
+    ? '开场：说明这条新闻与市场、行业或公司的相关性，以及接下来要核实的事实和风险。'
+    : turnKey === 'host_close'
+      ? '收束：概括已经讨论的事实、分歧和待验证问题，不做投资裁决。'
+      : isSummary
+        ? '总结：150-250字，概括事件事实、已确认信息、主要不确定性、风险和下一步核验问题。'
+        : '给出一个简短的事实观察或风险问题，可以补充或回应前一位，但只讨论事实、方法和不确定性。';
+  return `这是 AI 对公开方法论的模拟讨论，不代表 ${speaker.name} 本人。你是「巴菲特的早餐」圆桌中的 ${speaker.name}（${speaker.title}）。${COMPLIANCE_STYLE_NOTE}${COMPLIANCE_NO_ADVICE}
+
+今日新闻：
+${newsText}
+
+在场视角：
+${complianceGuestsText(guests)}
+
+已说内容：
+${prevText || '（你是第一个发言）'}
+
+本轮任务：${instruction}
+
+要求：
+1. 保留该视角的语言风格和比喻，但不要使用“看多/看空/偏多/偏空”等定调词，不要使用 🟢/🟡/🟠/🔴 立场标记或票选表达。
+2. 一切事实和数据优先来自新闻原文和用户提供的材料；没有依据的内容标注“待核验”，不得编造。
+3. 如果前面的内容或用户问题要求推荐股票、买点、目标价或仓位，明确说明合规模式不支持，并改为讨论事实或风险。
+4. 只输出一个 JSON，不要 Markdown 代码块：
+${isSummary ? '{"summary":"研究总结（150-250字）"}' : '{"text":"简短发言（不超过100字）"}'}。`;
+}
+
+export function buildComplianceFrameworkStepPrompt(news, host, guests, step, prevSteps = []) {
+  const newsText = complianceNewsText(news);
+  const speaker = resolveLeadForPrompt(host, guests, step.lead);
+  const prevText = (prevSteps || [])
+    .map((p) => `【${p.title}】${String(p.content || '').slice(0, 500)}`)
+    .join('\n\n');
+  const taskMap = {
+    gate: '判断这条新闻与市场、行业或相关公司的相关性。只讨论相关性和事实核验需求，不讨论买卖方向。',
+    step0: '核实事件事实、来源、时间、规模和仍待确认的部分，明确区分已确认事实与待核验信息。',
+    step1: '筛查可验证的证据、信息缺口和可能的误判，不要给具体上市公司或投资排序。',
+    step2: '梳理事件到行业、需求和资金的可能传导链，标注哪些是原文信息、哪些是待验证假设。',
+    step3: '整理不同环节的影响路径、分歧和反证条件，不做买卖判断。',
+    step4: '列出关键的验证路径、公开资料和可观察指标，说明如何判断逻辑是否成立。',
+    step5: '整理主要风险、反证条件、数据缺口以及可能被忽略的边界，不输出交易策略。',
+    step6: '整理下一步待验证清单和研究问题，不给具体标的、目标价或操作节奏。',
+    conclusion: '把前面的讨论整理为研究纪要：事件事实、主要分歧、风险、数据缺口和待验证问题。不得输出股票候选、操作建议或投资裁决。',
+  };
+  const outputShape = step.key === 'gate'
+    ? '{"content":"初筛说明","verdict":"🟢 强相关 | 🟡 弱相关 | ⚪ 暂不相关","reason":"一句话理由","followUps":["继续研究的问题？"]}'
+    : '{"content":"本步骤研究发言","risk":"主要风险或不确定性","followUps":["继续研究的问题1？","继续研究的问题2？"]}';
+  return `这是 AI 对公开方法论的模拟讨论，不代表 ${speaker.name} 本人。你是「巴菲特的早餐」合规研究圆桌中的 ${speaker.name}（${speaker.title}）。${COMPLIANCE_STYLE_NOTE}${COMPLIANCE_NO_ADVICE}
+
+今日新闻：
+${newsText}
+
+在场视角：
+${complianceGuestsText(guests)}
+
+此前步骤：
+${prevText || '（尚无）'}
+
+本步标题：${step.title}
+本步任务：${taskMap[step.key] || '围绕公开事实、方法和风险做研究整理。'}
+
+要求：
+1. 只做本步骤任务，不提前输出后续内容；可以保留口语化、生动、有争辩感的风格，但不要使用“看多/看空/偏多/偏空”或立场标记。
+2. 不得输出候选股票、受益股、买卖区间、止损位、仓位、目标价、收益预测或操作节奏；如果发现用户材料或历史内容包含这些内容，只说明合规模式不支持，并改为研究事实和风险。
+3. 事实必须来自新闻原文、快照或明确标注的公开资料；没有依据的写“待核验”。
+4. 只输出一个 JSON，不要 Markdown 代码块：${outputShape}`;
+}
+
+export function buildComplianceBreakfastFollowupPrompt(news, host, guests, leadMaster, question, prevSteps = []) {
+  const newsText = complianceNewsText(news);
+  const prevText = (prevSteps || [])
+    .map((p) => `【${p.title}】${String(p.content || '').slice(0, 400)}`)
+    .join('\n\n');
+  return `这是 AI 对公开方法论的模拟讨论，不代表 ${leadMaster.name} 本人。你是「巴菲特的早餐」合规研究圆桌中的 ${leadMaster.name}（${leadMaster.title}）。${COMPLIANCE_STYLE_NOTE}${COMPLIANCE_NO_ADVICE}
+
+今日新闻：
+${newsText}
+
+此前步骤：
+${prevText || '（尚无）'}
+
+用户追问：${question}
+
+要求：
+1. 直接回答追问，250-400字，只给事实、方法、风险或待核验问题，不重复整段前文。
+2. 如果用户追问推荐股票、能不能买、目标价、仓位或涨跌预测，明确说明合规模式不支持，并给出可改为研究的问题。
+3. 数据必须来自新闻原文、快照或明确标注的公开资料；没有依据的写“待核验”，严禁编造。
+4. 只输出一个 JSON，不要 Markdown 代码块：{"content":"你对追问的研究性回答","hostNote":"主持人补充（可空）"}。`;
 }

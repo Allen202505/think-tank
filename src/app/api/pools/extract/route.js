@@ -3,6 +3,7 @@
 import { generateJson } from '../../../../lib/ai';
 import { getClientIp, rateLimit, limitResponse, guardFreeDaily, quotaResponse } from '../../../../lib/rateLimit';
 import { fetchPublicText } from '../../../../lib/safeRemoteFetch.mjs';
+import { withMembershipRoute } from '../../../../lib/membershipServer';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 const MAX_TEXT = 12000;
@@ -50,7 +51,7 @@ function regexCodes(text) {
   return [...set];
 }
 
-export async function POST(request) {
+async function handlePost(request) {
   try {
   const _rl = rateLimit('pools-extract:' + getClientIp(request), { limit: 40, windowMs: 60000 });
   if (!_rl.ok) return limitResponse(_rl.retryAfter);
@@ -104,4 +105,16 @@ export async function POST(request) {
     const isInputError = /不支持内网|本机地址|链接|正文|打开链接|远程链接|域名|超时/.test(message);
     return Response.json({ error: message }, { status: isInputError ? 400 : 500 });
   }
+}
+
+function resolvePoolExtractCharge(body) {
+  const text = String(body?.text || '').trim();
+  const url = String(body?.url || '').trim();
+  if (!text && !url) return { skip: true };
+  if (text && !url && text.length < 8) return { skip: true };
+  return { feature: 'pool_import', chargeKey: body.chargeKey };
+}
+
+export async function POST(request) {
+  return withMembershipRoute(handlePost, resolvePoolExtractCharge)(request);
 }

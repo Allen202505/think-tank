@@ -20,6 +20,9 @@ function stripWrappingQuotes(text) {
 import { buildEarningsDataCard } from '../chat/earningsEngine.js';
 import { buildAStockForensicEvidence, normalizeDiagnosis, buildFallbackDiagnosis } from '../chat/financialForensics.js';
 import { findMasterById } from '../../../lib/breakfast';
+import { isComplianceModeEnabled } from '../../../lib/complianceMode';
+import { COMPLIANCE_AI_RULES, detectBlockedInvestmentRequest, hasActionableInvestmentAdvice } from '../../../lib/compliancePolicy.mjs';
+import { withMembershipRoute } from '../../../lib/membershipServer';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 
@@ -50,11 +53,15 @@ async function fetchLinkText(url) {
   }
 }
 
-function buildMessages(prompt, userAsk) {
-  return [{ role: 'system', content: SYSTEM_GUARD }, { role: 'system', content: prompt }, { role: 'user', content: userAsk }];
+function buildMessages(prompt, userAsk, complianceMode = false) {
+  const messages = [{ role: 'system', content: SYSTEM_GUARD }, { role: 'system', content: prompt }];
+  if (complianceMode) messages.push({ role: 'system', content: COMPLIANCE_AI_RULES });
+  messages.push({ role: 'user', content: userAsk });
+  return messages;
 }
 
-export async function POST(request) {
+async function handlePost(request) {
+  const complianceMode = isComplianceModeEnabled();
   try {
   const _rl = rateLimit('munger:' + getClientIp(request), { limit: 30, windowMs: 60000 });
   if (!_rl.ok) return limitResponse(_rl.retryAfter);
@@ -63,7 +70,10 @@ export async function POST(request) {
     const _gq = guardFreeDaily(request, body.aiConfig, { limit: 40 });
     if (!_gq.ok) return quotaResponse(_gq.retryAfter);
     const mode = body.mode === 'followup' ? 'followup' : 'report';
-    const munger = findMasterById('munger');
+    const baseMunger = findMasterById('munger');
+    const munger = complianceMode
+      ? { id: 'compliance-finance', name: '财报事实助手', title: '财务报告阅读助手', style: '中立、事实导向', personality: '事实导向，不做投资判断', quote: '' }
+      : baseMunger;
     if (!munger) return Response.json({ error: '芒格大师缺失' }, { status: 400 });
 
     // ── 举手提问 / 追问：基于之前的解读 + 财报原文，正面回答用户的具体问题 ──
@@ -73,6 +83,12 @@ export async function POST(request) {
       const report = typeof body.report === 'string' ? body.report.trim() : '';
       const diagnosis = body.diagnosis && typeof body.diagnosis === 'object' ? body.diagnosis : null;
       if (!question) return Response.json({ error: '缺少追问内容' }, { status: 400 });
+      if (complianceMode) {
+        const blocked = detectBlockedInvestmentRequest(question);
+        if (blocked.blocked) {
+          return Response.json({ error: `${blocked.reason}。合规模式只能继续核对财报事实、财务数据或原文内容。` }, { status: 400 });
+        }
+      }
       const diagnosisSection = diagnosis ? `\n一页纸财务诊断清单（继续排查时必须沿用）：\n${JSON.stringify(diagnosis).slice(0, 5000)}\n` : '';
       const prompt = `你是 ${munger.name}（${munger.title}）。用户追问你之前对这份财报的解读，请正面、深入回答这个具体问题。
 
@@ -95,7 +111,7 @@ ${question}
 3. content 直接就是回答正文，不要任何前缀、标签或标题（严禁出现「context：」「回答：」等字样）。
 4. 只输出一个 JSON：{"content":"你的回答"}，不要 Markdown 代码块，所有引号用中文引号「」或“”；但不要用“”把整段回答/结论的首尾包起来，引号只在强调具体说法、术语或引用时使用。`;
       const { raw, parsed } = await generateJson(
-        buildMessages(prompt, `追问：${question}`),
+        buildMessages(prompt, `追问：${question}`, complianceMode),
         '{"content":"你的回答"}',
         1200,
         true,
@@ -103,10 +119,20 @@ ${question}
       );
       const normalized = parsed && typeof parsed.content === 'string' && parsed.content.trim() ? parsed : null;
       if (!normalized) {
-        if (raw && raw.trim()) return Response.json({ ok: true, result: { mode: 'followup', content: stripWrappingQuotes(extractContentFromRaw(raw) || raw.trim()) } });
+        if (raw && raw.trim()) {
+          const fallback = stripWrappingQuotes(extractContentFromRaw(raw) || raw.trim());
+          if (complianceMode && hasActionableInvestmentAdvice(fallback)) {
+            return Response.json({ error: '合规模式已拦截包含具体交易判断的回答，请改为询问财报事实或财务数据。' }, { status: 422 });
+          }
+          return Response.json({ ok: true, result: { mode: 'followup', content: fallback } });
+        }
         return Response.json({ error: 'AI 输出格式异常，请重试一次' }, { status: 502 });
       }
-      return Response.json({ ok: true, result: { mode: 'followup', content: stripWrappingQuotes(normalized.content.trim()) } });
+      const finalContent = stripWrappingQuotes(normalized.content.trim());
+      if (complianceMode && hasActionableInvestmentAdvice(finalContent)) {
+        return Response.json({ error: '合规模式已拦截包含具体交易判断的回答，请改为询问财报事实或财务数据。' }, { status: 422 });
+      }
+      return Response.json({ ok: true, result: { mode: 'followup', content: finalContent } });
     }
 
     // mode === 'report'：财报链接 或 附件上传，可带补充说明
@@ -190,19 +216,44 @@ ${forensicSection}
 只输出一个 JSON，不要输出任何其他内容：
 {"content":"你的解读发言（分段、带加粗）","followUps":["完整的问句1？","完整的问句2？"],"diagnosis":{"company":"公司名称（代码）","businessModel":"一句话经营模式","focus":["利润质量","现金流","订单增长"],"coreContradiction":"利润与现金兑现长期存在时间差，但本期经营现金流明显改善，旧的现金质量矛盾正在发生变化。","mainRisk":"经营现金流仍为负，若改善主要来自季节性回款而非持续回款，资金周转压力可能再次放大。","keyLead":"经营现金流同比明显改善，值得继续验证改善来源和持续性。","rows":[{"priority":"P1","domain":"利润质量","question":"经营现金流为什么大幅改善，改善能否持续？","evidence":["经营现金流 -6.86 亿元","去年同期 -29.12 亿元，同比减亏约 76.44%","归母净利润 3.98 亿元"],"judgment":"现金流出现明显边际改善，但绝对值仍为负，旧问题仍在；当前更应核查改善来源和持续性，暂不能直接定性为回款改善。","nextCheck":{"what":"查现金流量表附注、应收、合同资产和存货","lookAt":"看销售商品收现、项目结算和季节性回款的变化","judge":"判断经营现金流改善是持续性回款改善，还是一次性或季节性因素"},"status":"watch","source":"三表 / 年报附注"}],"topQuestions":["经营现金流为什么大幅改善，改善能否持续？","问题2？","问题3？"],"coverage":{"structured":0,"filing":0,"missing":0},"asOf":"2025年报"}}
 注意：JSON 的结构引号按 JSON 语法使用英文双引号；JSON 字符串内容中的引号使用中文引号「」或“”。`;
-    const { raw, parsed } = await generateJson(buildMessages(prompt, `这份财报是：\n${reportText.slice(0, 9000)}`), '{"content":"解读","followUps":["追问1"],"diagnosis":{"rows":[],"topQuestions":[]}}', 3400, true, body.aiConfig);
+    const { raw, parsed } = await generateJson(buildMessages(prompt, `这份财报是：\n${reportText.slice(0, 9000)}`, complianceMode), '{"content":"解读","followUps":["追问1"],"diagnosis":{"rows":[],"topQuestions":[]}}', 3400, true, body.aiConfig);
     const normalized = parsed && typeof parsed.content === 'string' && parsed.content.trim() ? parsed : null;
     if (!normalized) {
-      if (raw && raw.trim()) return Response.json({ ok: true, result: { mode: 'report', content: stripWrappingQuotes(extractContentFromRaw(raw) || raw.trim()), followUps: [], dataCard: dataCard ? dataCard.text : null, diagnosis: buildFallbackDiagnosis(forensic) } });
+      if (raw && raw.trim()) {
+        const fallback = stripWrappingQuotes(extractContentFromRaw(raw) || raw.trim());
+        if (complianceMode && hasActionableInvestmentAdvice(fallback)) {
+          return Response.json({ error: '合规模式已拦截包含具体交易判断的回答，请改为询问财报事实或财务数据。' }, { status: 422 });
+        }
+        return Response.json({ ok: true, result: { mode: 'report', content: fallback, followUps: [], dataCard: dataCard ? dataCard.text : null, diagnosis: buildFallbackDiagnosis(forensic) } });
+      }
       return Response.json({ error: 'AI 输出格式异常，请重试一次' }, { status: 502 });
     }
     const followUps = Array.isArray(normalized.followUps)
       ? normalized.followUps.filter((f) => typeof f === 'string' && f.trim()).slice(0, 3)
       : [];
     const diagnosis = normalizeDiagnosis(normalized.diagnosis, forensic);
-    return Response.json({ ok: true, result: { mode: 'report', content: stripWrappingQuotes(normalized.content.trim()), followUps, dataCard: dataCard ? dataCard.text : null, diagnosis } });
+    const finalContent = stripWrappingQuotes(normalized.content.trim());
+    if (complianceMode && hasActionableInvestmentAdvice(finalContent)) {
+      return Response.json({ error: '合规模式已拦截包含具体交易判断的回答，请改为询问财报事实或财务数据。' }, { status: 422 });
+    }
+    return Response.json({ ok: true, result: { mode: 'report', content: finalContent, followUps, dataCard: dataCard ? dataCard.text : null, diagnosis } });
   } catch (e) {
     const isNet = e && (e.name === 'TypeError' || /fetch|network|ECONN|ENOTFOUND|ETIMEDOUT/i.test(String(e.message)));
     return Response.json({ error: isNet ? '连接 AI 服务失败（网络异常），请稍后重试' : (e.message || '服务器内部错误') }, { status: 500 });
   }
+}
+
+function resolveMungerCharge(body) {
+  if (body?.mode === 'followup') {
+    if (!String(body.question || '').trim()) return { skip: true };
+    return { feature: 'munger_followup', chargeKey: body.chargeKey };
+  }
+  if (!body?.content && !body?.link && !body?.file) return { skip: true };
+  const isLong = (typeof body.content === 'string' && body.content.length > 15000)
+    || (typeof body.file === 'string' && body.file.length > 1500000);
+  return { feature: isLong ? 'munger_long_pdf' : 'munger_report', chargeKey: body.chargeKey };
+}
+
+export async function POST(request) {
+  return withMembershipRoute(handlePost, resolveMungerCharge)(request);
 }

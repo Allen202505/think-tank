@@ -4,10 +4,13 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { MasterAvatar } from './ui';
 import AskDrawer from './AskDrawer';
 import ModuleHero from './ModuleHero';
+import RewardButton from './RewardButton';
 import Dice3D from './Dice3D';
 import { findMasterById } from '../lib/breakfast';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
+import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { FUNDAMENTAL_MASTERS } from '../lib/fundamental';
+import { useComplianceMode } from './ComplianceModeProvider';
 import {
   addFundamentalHistoryEntry,
   findRecentFundamentalHistory,
@@ -26,6 +29,13 @@ const LOADING_STEPS = [
   '李录正在看长期趋势…',
   '巴菲特正在算安全边际…',
   '鱼大正在按「选股10条」打分…',
+];
+
+const COMPLIANCE_LOADING_STEPS = [
+  '正在梳理公开数据与主营业务…',
+  '正在核对收入、利润与现金流口径…',
+  '正在整理竞争格局、治理与风险…',
+  '正在生成事实导向的基础面研究…',
 ];
 
 // 内联：**加粗**
@@ -52,9 +62,22 @@ const SECTION_MASTERS = {
   '⑧': ['munger', 'buffett', 'duan', 'lilu', 'crocodile'],
 };
 
-function renderSectionHead(title, owner, key) {
+// 合规模式不使用「寒武纪的鳄鱼/鱼大」人设，章节只映射到四位公开方法论视角
+const COMPLIANCE_SECTION_MASTERS = {
+  '①': ['duan'],
+  '②': ['buffett'],
+  '③': ['munger'],
+  '④': ['buffett', 'duan'],
+  '⑤': ['lilu'],
+  '⑥': ['buffett', 'duan'],
+  '⑦': ['munger', 'buffett'],
+  '⑧': ['duan', 'munger', 'lilu', 'buffett'],
+};
+
+function renderSectionHead(title, owner, key, complianceMode = false) {
   const num = (String(title).match(/^([①②③④⑤⑥⑦⑧⑨])/) || [])[1];
-  const ids = num ? SECTION_MASTERS[num] : null;
+  const map = complianceMode ? COMPLIANCE_SECTION_MASTERS : SECTION_MASTERS;
+  const ids = num ? map[num] : null;
   const masters = (ids || []).map((id) => findMasterById(id)).filter(Boolean);
   return (
     <div key={key} className="explain-inline-head fnd-sec-head">
@@ -92,7 +115,14 @@ const SECTION_CHART_KEYS = {
   '⑦': ['position'],
 };
 
-function renderChartBlock(key, charts, idx) {
+const COMPLIANCE_SECTION_CHART_KEYS = {
+  '①': ['mainBusiness', 'revenue'],
+  '②': ['margin', 'orders'],
+  '③': ['cash', 'balance'],
+  '⑦': ['valuation'],
+};
+
+function renderChartBlock(key, charts, idx, complianceMode = false) {
   const def = CHART_DEFS[key];
   if (!def || !charts) return null;
   const data = def.data(charts);
@@ -101,13 +131,13 @@ function renderChartBlock(key, charts, idx) {
   return (
     <div key={`chart-${key}-${idx}`} className="fnd-chart-box">
       <div className="fnd-chart-cap">{def.title}</div>
-      <Comp data={data} />
+      <Comp data={data} compliance={complianceMode} />
     </div>
   );
 }
 
 // 块级：保留换行 / 列表 / 【标题】 / 分割线 / 引用
-function renderRich(text, charts) {
+function renderRich(text, charts, complianceMode = false) {
   const lines = String(text || '').split('\n');
   const out = [];
   let list = [];
@@ -116,15 +146,16 @@ function renderRich(text, charts) {
   const flush = () => { if (list.length) { out.push(<ul key={out.length} className="explain-list">{list}</ul>); list = []; } };
   const pushChart = (key) => {
     if (!key || usedKeys.has(key)) return;
-    const block = renderChartBlock(key, charts, out.length);
+    const block = renderChartBlock(key, charts, out.length, complianceMode);
     if (!block) return;
     usedKeys.add(key);
     out.push(<div key={`ic-${out.length}`} className="fnd-inline-charts">{block}</div>);
   };
   const flushSectionCharts = (sec) => {
-    const keys = (SECTION_CHART_KEYS[sec] || []).filter((k) => !usedKeys.has(k));
+    const chartMap = complianceMode ? COMPLIANCE_SECTION_CHART_KEYS : SECTION_CHART_KEYS;
+    const keys = (chartMap[sec] || []).filter((k) => !usedKeys.has(k));
     const blocks = keys
-      .map((k, i) => { const b = renderChartBlock(k, charts, `${sec || 'x'}-${i}`); if (b) usedKeys.add(k); return b; })
+      .map((k, i) => { const b = renderChartBlock(k, charts, `${sec || 'x'}-${i}`, complianceMode); if (b) usedKeys.add(k); return b; })
       .filter(Boolean);
     if (blocks.length) { flush(); out.push(<div key={`ics-${out.length}`} className="fnd-inline-charts">{blocks}</div>); }
   };
@@ -149,7 +180,7 @@ function renderRich(text, charts) {
       flush();
       flushSectionCharts(curSection);
       curSection = secHead[1].trim().charAt(0);
-      out.push(renderSectionHead(secHead[1], secHead[2], out.length));
+      out.push(renderSectionHead(secHead[1], secHead[2], out.length, complianceMode));
       continue;
     }
     const marker = line.match(/^【(.+?)】$/);
@@ -453,7 +484,7 @@ function HolderChart({ data }) {
 }
 
 // 8) 估值分位条
-function ValuationBars({ data }) {
+function ValuationBars({ data, compliance = false }) {
   const rows = [
     { label: 'PE 分位', pct: data.pePercentile, val: data.pe, band: data.peBand },
     { label: 'PB 分位', pct: data.pbPercentile, val: data.pb, band: data.pbBand },
@@ -466,14 +497,14 @@ function ValuationBars({ data }) {
           <span className="fnd-bar-name">{r.label}</span>
           <span className="fnd-bar-track">
             <span
-              className={`fnd-bar-fill ${r.pct <= 20 ? 'fnd-bar-cheap' : r.pct >= 80 ? 'fnd-bar-rich' : 'fnd-bar-recv'}`}
+              className={`fnd-bar-fill ${compliance ? 'fnd-bar-recv' : r.pct <= 20 ? 'fnd-bar-cheap' : r.pct >= 80 ? 'fnd-bar-rich' : 'fnd-bar-recv'}`}
               style={{ width: `${Math.max(2, Math.min(100, r.pct))}%` }}
             />
           </span>
           <span className="fnd-bar-val">{r.pct}%{r.val != null ? `（${r.val}）` : ''}</span>
         </div>
       ))}
-      <div className="fnd-bar-note">分位越低越便宜；&lt;20% 为历史低位，&gt;80% 为历史高位</div>
+      <div className="fnd-bar-note">{compliance ? '分位仅表示当前倍数在近 5 年样本中的位置，不构成贵/便宜或买卖判断。' : '分位越低越便宜；<20% 为历史低位，>80% 为历史高位'}</div>
     </div>
   );
 }
@@ -496,7 +527,17 @@ function fmtHistoryTime(value) {
 }
 
 export default function CrocodileFundamental() {
-  const master = findMasterById('crocodile');
+  const { enabled: complianceMode } = useComplianceMode();
+  const crocodileMaster = findMasterById('crocodile');
+  const master = complianceMode
+    ? { id: 'fundamental-research', name: '基础面研究', title: '事实与财报研究', color: '#5a5a7a' }
+    : crocodileMaster;
+  const storageKey = complianceMode ? 'thinktank_fundamental_compliance_state_v1' : LS_KEY;
+  const historyKey = complianceMode ? 'thinktank_fundamental_compliance_history_v1' : HISTORY_KEY;
+  const loadingSteps = complianceMode ? COMPLIANCE_LOADING_STEPS : LOADING_STEPS;
+  const teamMasters = complianceMode
+    ? FUNDAMENTAL_MASTERS.filter((item) => item.id !== 'crocodile')
+    : FUNDAMENTAL_MASTERS;
   const [symbol, setSymbol] = useState('');
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(false);
@@ -516,14 +557,14 @@ export default function CrocodileFundamental() {
   // 结果持久化：刷新/重开页面后恢复最近一次研究
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(LS_KEY);
+      const raw = localStorage.getItem(storageKey);
       if (raw) {
         const s = JSON.parse(raw);
         if (s && s.result && typeof s.result === 'object') setResult(s.result);
         if (s && typeof s.symbol === 'string') setSymbol(s.symbol);
         if (s && typeof s.note === 'string') setNote(s.note);
       }
-      const savedHistory = normalizeFundamentalHistory(JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'));
+      const savedHistory = normalizeFundamentalHistory(JSON.parse(localStorage.getItem(historyKey) || '[]'));
       setHistory(savedHistory);
       if (savedHistory.length) {
         setActiveHistoryId(savedHistory[0].id);
@@ -532,15 +573,15 @@ export default function CrocodileFundamental() {
     setHistoryReady(true);
     const t = setTimeout(() => { hydratedRef.current = true; }, 0);
     return () => clearTimeout(t);
-  }, []);
+  }, [storageKey, historyKey]);
   useEffect(() => {
     if (!hydratedRef.current) return;
-    try { localStorage.setItem(LS_KEY, JSON.stringify({ result, symbol, note })); } catch (e) { /* ignore */ }
-  }, [result, symbol, note]);
+    try { localStorage.setItem(storageKey, JSON.stringify({ result, symbol, note })); } catch (e) { /* ignore */ }
+  }, [result, symbol, note, storageKey]);
   useEffect(() => {
     if (!historyReady) return;
-    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(history)); } catch (e) { /* ignore */ }
-  }, [history, historyReady]);
+    try { localStorage.setItem(historyKey, JSON.stringify(history)); } catch (e) { /* ignore */ }
+  }, [history, historyReady, historyKey]);
 
   const historyGroups = useMemo(() => groupFundamentalHistoryByStock(history), [history]);
   const historyItems = useMemo(
@@ -556,9 +597,9 @@ export default function CrocodileFundamental() {
   // 加载阶段轮播
   useEffect(() => {
     if (!loading) { setLoadStep(0); return; }
-    const iv = setInterval(() => setLoadStep((s) => Math.min(s + 1, LOADING_STEPS.length - 1)), 14000);
+    const iv = setInterval(() => setLoadStep((s) => Math.min(s + 1, loadingSteps.length - 1)), 14000);
     return () => clearInterval(iv);
-  }, [loading]);
+  }, [loading, loadingSteps.length]);
 
   const run = useCallback(async () => {
     if (loading) return;
@@ -578,10 +619,10 @@ export default function CrocodileFundamental() {
     setError('');
     setResult(null);
     try {
-      const res = await fetch('/api/fundamental', {
+      const res = await membershipFetch('/api/fundamental', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'research', symbol: symbol.trim(), note: note.trim(), aiConfig: getAiConfig() }),
+        body: JSON.stringify({ mode: 'research', symbol: symbol.trim(), note: note.trim(), chargeKey: newChargeKey('fundamental'), aiConfig: getAiConfig() }),
       });
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || '研究失败，请重试');
@@ -616,16 +657,25 @@ export default function CrocodileFundamental() {
 
   const askContext = useCallback(() => {
     if (!result) return '';
+    if (complianceMode) {
+      return [
+        `研究摘要：${result.summary || '—'}`,
+        `核心矛盾：${result.coreConflict || '—'}`,
+        `主要风险：${result.risks || '—'}`,
+        `待核验：${result.verification || '—'}`,
+        `研究正文：${result.research || ''}`,
+      ].join('\n').slice(0, 8000);
+    }
     const scoreLine = (result.scores || []).map((s) => `第${s.no}条 ${s.name}：${s.score10}分（${s.reason || '—'}）`).join('\n');
     const head = result.total != null ? `总分：${result.total} 分（${result.band}）` : '（本次未生成评分）';
     return [head, `研究正文：${result.research || ''}`, `评分明细：\n${scoreLine}`].join('\n').slice(0, 8000);
-  }, [result]);
+  }, [result, complianceMode]);
 
   const handleAsk = useCallback(async (question) => {
-    const res = await fetch('/api/fundamental', {
+    const res = await membershipFetch('/api/fundamental', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ mode: 'followup', question, context: askContext(), stockName: result?.stockName || '', aiConfig: getAiConfig() }),
+      body: JSON.stringify({ mode: 'followup', question, context: askContext(), stockName: result?.stockName || '', chargeKey: newChargeKey('fundamental-followup'), aiConfig: getAiConfig() }),
     });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || '追问失败，请重试');
@@ -633,7 +683,7 @@ export default function CrocodileFundamental() {
   }, [askContext, result]);
 
   if (!master) {
-    return <div className="mg-workspace"><div className="mg-error">⚠ 寒武纪的鳄鱼大师缺失，请稍后重试。</div></div>;
+    return <div className="mg-workspace"><div className="mg-error">⚠ 基础面研究模块暂时不可用，请稍后重试。</div></div>;
   }
 
   const renderFallback = result && result.fallback;
@@ -644,9 +694,11 @@ export default function CrocodileFundamental() {
     <div className="mg-workspace">
       <ModuleHero
         iconId="fundamental"
-        kicker="DEEP RESEARCH · FIVE MASTERS"
-        title="鱼大基础面研究"
-        description="五位大师从生意本质、护城河、逆向排雷到长期趋势分工深挖，再由鱼大按「选股10条」给出评分与买卖点。"
+        kicker={complianceMode ? 'COMPANY · FUNDAMENTAL RESEARCH' : 'DEEP RESEARCH · FIVE MASTERS'}
+        title={complianceMode ? '基础面研究' : '鱼大基础面研究'}
+        description={complianceMode
+          ? '沿用多视角研究框架，围绕商业模式、财务数据、现金流、竞争格局、治理与风险做事实导向研究；不评分、不推荐、不给买卖价、目标价或上涨空间。'
+          : '五位大师从生意本质、护城河、逆向排雷到长期趋势分工深挖，再由鱼大按「选股10条」给出评分与买卖点。'}
       />
 
       <div className="fnd-layout">
@@ -656,7 +708,7 @@ export default function CrocodileFundamental() {
             <span className="fnd-history-count">{history.length} 条</span>
           </div>
           {!historyGroups.length ? (
-            <div className="fnd-history-empty">完成一次股票研究后，每次查询生成一条记录，自动保存在本机。</div>
+            <div className="fnd-history-empty">完成一次{complianceMode ? '基础面' : '股票'}研究后，每次查询生成一条记录，自动保存在本机。</div>
           ) : (
             <>
               <label className="fnd-history-filter-wrap">
@@ -685,7 +737,7 @@ export default function CrocodileFundamental() {
                   >
                     <span className="fnd-history-time">{fmtHistoryTime(entry.at)}</span>
                     <span className="fnd-history-name">{entry.stockName || entry.symbol}</span>
-                    <span className="fnd-history-score">{entry.result?.total != null ? `${entry.result.total} 分` : '深度研究'}</span>
+                    <span className="fnd-history-score">{entry.result?.total != null && !complianceMode ? `${entry.result.total} 分` : (complianceMode ? '研究记录' : '深度研究')}</span>
                     {entry.note ? <span className="fnd-history-note">{entry.note}</span> : null}
                   </button>
                 ))}
@@ -695,11 +747,15 @@ export default function CrocodileFundamental() {
         </aside>
 
         <div className="fnd-main">
-      {/* 五位大师研究小组：诚实披露协作方式 */}
+      {/* 研究小组：诚实披露协作方式 */}
       <div className="fnd-team">
-        <div className="fnd-team-label">本模块基本面研究由 <strong>5 位大师协作完成</strong>，最后由鱼大按「选股10条」打分</div>
+        <div className="fnd-team-label">
+          {complianceMode
+            ? <>本模块由 <strong>多视角研究框架</strong> 协作整理（AI 方法模拟，不代表本人）：生意本质、护城河、财务排雷、长期趋势；只做事实与风险研究，不评分、不推荐</>
+            : <>本模块基本面研究由 <strong>5 位大师协作完成</strong>，最后由鱼大按「选股10条」打分</>}
+        </div>
         <div className="fnd-team-row">
-          {FUNDAMENTAL_MASTERS.map((m) => {
+          {teamMasters.map((m) => {
             const mm = findMasterById(m.id) || { name: m.name, color: '#8a8a8a' };
             return (
               <div key={m.id} className="fnd-team-item" title={`${m.name} · ${m.role}`}>
@@ -714,7 +770,7 @@ export default function CrocodileFundamental() {
 
 
       <div className="mg-card">
-        <div className="mg-card-label">输入一只股票，五位大师联合体检</div>
+        <div className="mg-card-label">{complianceMode ? '输入一家公司，做事实导向的基础面研究' : '输入一只股票，五位大师联合体检'}</div>
         <div className="mg-link-row">
           <input
             className="mg-input mg-input-line"
@@ -724,12 +780,12 @@ export default function CrocodileFundamental() {
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); run(); } }}
           />
           <button type="button" className="mg-btn" onClick={run} disabled={loading || !symbol.trim()}>
-            {loading ? '研究中…' : '▶ 开始深度研究'}
+            {loading ? '研究中…' : (complianceMode ? '▶ 开始基础面研究' : '▶ 开始深度研究')}
           </button>
         </div>
         <input
           className="mg-input mg-input-line"
-          placeholder="补充说明（可选）：如你关注的买入价位、想重点验证的风险点"
+          placeholder={complianceMode ? '补充说明（可选）：如重点关注的业务、财务指标或风险点' : '补充说明（可选）：如你关注的买入价位、想重点验证的风险点'}
           value={note}
           onChange={(e) => setNote(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); run(); } }}
@@ -742,13 +798,13 @@ export default function CrocodileFundamental() {
         <div className="mg-loading fnd-loading" role="status" aria-live="polite">
           <Dice3D size={54} spinning className="fnd-loading-dice" />
           <div className="fnd-loading-avatars">
-            {FUNDAMENTAL_MASTERS.map((m) => {
+            {teamMasters.map((m) => {
               const mm = findMasterById(m.id) || { name: m.name, color: '#8a8a8a' };
               return <MasterAvatar key={m.id} master={mm} size={26} />;
             })}
           </div>
-          <span>{LOADING_STEPS[loadStep]}</span>
-          <span className="fnd-loading-hint">深度研究通常需要 1-2 分钟，请稍等</span>
+          <span>{loadingSteps[loadStep] || loadingSteps[0]}</span>
+          <span className="fnd-loading-hint">{complianceMode ? '基础面研究通常需要 1-2 分钟，请稍等' : '深度研究通常需要 1-2 分钟，请稍等'}</span>
         </div>
       )}
 
@@ -758,12 +814,39 @@ export default function CrocodileFundamental() {
           <div className="mg-speech">
             <div className="mg-speech-head">
               <MasterAvatar master={master} size={40} />
-              <span className="mg-speech-name">五位大师联合研究</span>
-              <span className="mg-speech-tag">基础面深度研究 · {result.stockName || '—'}</span>
+              <span className="mg-speech-name">{complianceMode ? '多视角基础面研究' : '五位大师联合研究'}</span>
+              <span className="mg-speech-tag">{complianceMode ? '基础面研究' : '基础面深度研究'} · {result.stockName || '—'}</span>
             </div>
-            <div className="mg-speech-body">{renderRich(result.research, result.charts)}</div>
+            <div className="mg-speech-body">{renderRich(result.research, result.charts, complianceMode)}</div>
           </div>
 
+          {/* 合规研究纪要（替代原评分与买卖价） */}
+          {complianceMode && (
+            <div className="fnd-card">
+              <div className="fnd-card-title">研究纪要 · 只做事实与风险提示</div>
+              <div className="fnd-conclusion">
+                <div className="fnd-conc-item fnd-conc-wide">
+                  <label>研究摘要</label>
+                  <span>{result.summary || '—'}</span>
+                </div>
+                <div className="fnd-conc-item fnd-conc-wide">
+                  <label>核心矛盾 / 关键分歧</label>
+                  <span>{result.coreConflict || '—'}</span>
+                </div>
+                <div className="fnd-conc-item fnd-conc-wide">
+                  <label>主要风险</label>
+                  <span>{result.risks || '—'}</span>
+                </div>
+                <div className="fnd-conc-item fnd-conc-wide">
+                  <label>下一步核验</label>
+                  <span>{result.verification || '—'}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {!complianceMode && (
+            <>
           {/* 选股10条评分 */}
           <div className="fnd-card">
             <div className="fnd-card-title">鱼大 · 选股10条评分</div>
@@ -853,6 +936,9 @@ export default function CrocodileFundamental() {
             </div>
           )}
 
+            </>
+          )}
+
           {/* 系统数据核验 */}
           {result.dataCard && (
             <details className="mg-data-card" open={false}>
@@ -878,6 +964,7 @@ export default function CrocodileFundamental() {
           <div className="mg-ask-row">
             <button type="button" className="mg-btn mg-ask-btn" onClick={() => { setSeed(''); setAskOpen(true); }}>✋ 举手提问</button>
           </div>
+          <RewardButton />
         </div>
       )}
 
@@ -887,11 +974,12 @@ export default function CrocodileFundamental() {
           <div className="mg-speech">
             <div className="mg-speech-head">
               <MasterAvatar master={master} size={40} />
-              <span className="mg-speech-name">五位大师联合研究</span>
+              <span className="mg-speech-name">{complianceMode ? '多视角基础面研究' : '五位大师联合研究'}</span>
               <span className="mg-speech-tag">基础面研究</span>
             </div>
-            <div className="mg-speech-body">{renderRich(fallbackText)}</div>
+            <div className="mg-speech-body">{renderRich(fallbackText, null, complianceMode)}</div>
           </div>
+          <RewardButton />
         </div>
       )}
         </div>
@@ -903,7 +991,7 @@ export default function CrocodileFundamental() {
           context={askContext()}
           onClose={() => { setAskOpen(false); setSeed(''); }}
           onAsk={handleAsk}
-          placeholder="向五位大师追问这只股票…"
+          placeholder={complianceMode ? '向基础面研究助手追问这家公司的财务、业务或风险…' : '向五位大师追问这只股票…'}
           seedQuestion={seed}
         />
       )}

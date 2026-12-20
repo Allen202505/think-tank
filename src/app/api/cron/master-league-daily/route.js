@@ -5,6 +5,7 @@ import { isWeekendDate, todayShanghai } from '../../../../lib/masterLeagueCommen
 import { runDecisionJob } from '../../../../lib/masterLeagueDecisionJob.js';
 import { fetchLatestTradeDate } from '../../../../lib/marketSnapshot.mjs';
 import { runCommentaryJob } from '../../../../lib/masterLeagueCommentaryJob.js';
+import { isComplianceModeEnabled } from '../../../../lib/complianceMode';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -21,6 +22,7 @@ function authorize(request) {
 }
 
 export async function GET(request) {
+  if (isComplianceModeEnabled()) return jsonResponse({ ok: true, skipped: true, reason: '合规模式已开启' });
   if (!authorize(request)) return jsonResponse({ ok: false, error: '未授权' }, 401);
 
   const { origin, searchParams } = new URL(request.url);

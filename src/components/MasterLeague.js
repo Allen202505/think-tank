@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { PUBLIC_LEAGUE } from '../data/masterLeague';
 import { useAuth } from '../lib/authProvider';
+import { membershipAuthHeaders } from '../lib/membershipClient';
 import { deleteLeagueInvite, fetchCurrentProfile, fetchLeagueInvites, publishLeagueInvite } from '../lib/leagueInvites';
 import { inviteDeleteMode } from '../lib/leagueInvitePolicy.mjs';
 import { mergeInvitedLeague } from '../lib/masterLeagueInvites.mjs';
@@ -512,7 +513,8 @@ export default function MasterLeague({ customMasters = [], onAddCustomMaster }) 
     else setLoading(true);
     setError('');
     try {
-      const response = await fetch('/api/master-league', { cache: 'no-store' });
+      const headers = await membershipAuthHeaders();
+      const response = await fetch('/api/master-league', { headers, cache: 'no-store' });
       const payload = await readApiResponse(response);
       if (!response.ok || !payload?.ok || !payload?.data) throw new Error(payload?.error || '公开赛数据暂时不可用');
       setLeague(payload.data);
@@ -654,7 +656,8 @@ export default function MasterLeague({ customMasters = [], onAddCustomMaster }) 
     const load = async (attempt = 0) => {
       try {
         const query = new URLSearchParams({ master: masterId, date: selectedStrategyDate });
-        const response = await fetch(`/api/master-league/commentary?${query}`, { cache: 'no-store' });
+        const headers = await membershipAuthHeaders();
+        const response = await fetch(`/api/master-league/commentary?${query}`, { headers, cache: 'no-store' });
         const payload = await response.json();
         if (cancelled) return;
         if (payload?.ok && payload.comments?.length) {

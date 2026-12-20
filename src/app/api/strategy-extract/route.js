@@ -10,6 +10,7 @@ import {
   normalizeStrategyDraft,
   normalizeStrategyUrl,
 } from '../../../lib/strategyExtraction.mjs';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../lib/complianceMode';
 
 export const runtime = 'nodejs';
 
@@ -82,6 +83,7 @@ async function fetchPublicPage(rawUrl) {
 }
 
 export async function POST(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('选股策略提取');
   const ip = getClientIp(request);
   const limited = rateLimit(`strategy-extract:${ip}`, { limit: 8, windowMs: 60 * 1000 });
   if (!limited.ok) return limitResponse(limited.retryAfter);

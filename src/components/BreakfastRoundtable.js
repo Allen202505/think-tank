@@ -3,14 +3,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SAMPLE_NEWS } from '../data/sampleNews';
 import { getHost, pickGuestsByStyle, findMasterById } from '../lib/breakfast';
-import { FRAMEWORK_STEPS } from '../lib/framework';
+import { FRAMEWORK_STEPS, COMPLIANCE_FRAMEWORK_STEPS } from '../lib/framework';
 import { MasterAvatar } from './ui';
 import StockPoolImportModal from './StockPoolImportModal';
 import AskDrawer from './AskDrawer';
 import ModuleHero from './ModuleHero';
+import RewardButton from './RewardButton';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
+import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { useAuth } from '../lib/authProvider';
 import { syncPoolsOnLogin } from '../lib/userPools';
+import { useComplianceMode } from './ComplianceModeProvider';
 
 // 轻量渲染：AI 输出里的 **加粗** 转成 <strong>（避免露出裸 **）
 function renderInline(text, keyBase) {
@@ -96,6 +99,8 @@ function resolveLeadId(lead, guestList) {
 
 export default function BreakfastRoundtable({ active = true }) {
   const { user, loading: authLoading } = useAuth();
+  const { enabled: complianceMode } = useComplianceMode();
+  const frameworkSteps = complianceMode ? COMPLIANCE_FRAMEWORK_STEPS : FRAMEWORK_STEPS;
   const [inputText, setInputText] = useState('');
   // 新闻输入弹窗：左侧「输入新闻源」强入口 → 点击弹窗粘贴链接/文本
   const [newsModalOpen, setNewsModalOpen] = useState(false);
@@ -116,23 +121,23 @@ export default function BreakfastRoundtable({ active = true }) {
   // 默认进页面即随机就座 3 位大师；只抽有真人头像的大师，避免出现字母占位头像
   // 默认每次随机 9 位大师（含巴菲特）：巴菲特主持 + 8 位嘉宾
   const [guests, setGuests] = useState(() => pickGuestsByStyle(8, [], { realAvatarOnly: true }));
-  const [cache, setCache] = useState(() => loadBreakfastMemory()); // key → {status, steps, currentAction?, currentLead?, error?, stopped?}
+  const [cache, setCache] = useState(() => loadBreakfastMemory(complianceMode)); // key → {status, steps, currentAction?, currentLead?, error?, stopped?}
   const cacheRef = useRef(cache);
   useEffect(() => { cacheRef.current = cache; }, [cache]);
   // 完成时写入记忆（localStorage），下次同一条新闻直接命中
   const saveDone = useCallback((key, steps) => {
     const entry = { status: 'done', steps, at: Date.now() };
     setCache((prev) => ({ ...prev, [key]: entry }));
-    const mem = loadBreakfastMemory();
+    const mem = loadBreakfastMemory(complianceMode);
     mem[key] = entry;
-    saveBreakfastMemory(mem);
-  }, []);
+    saveBreakfastMemory(mem, complianceMode);
+  }, [complianceMode]);
   // 已解读过的新闻哈希前缀集合（用于左侧列表打「已解读 ✓」标记）
   const interpretedHashes = useMemo(() => {
     const set = new Set();
-    for (const k of Object.keys(loadBreakfastMemory())) set.add(k.split('::')[0]);
+    for (const k of Object.keys(loadBreakfastMemory(complianceMode))) set.add(k.split('::')[0]);
     return set;
-  }, [cache]);
+  }, [cache, complianceMode]);
   const isInterpreted = useCallback((n) => {
     const p = parseNews(String(n.title || '') + '\n' + (n.summary || ''));
     return interpretedHashes.has(hashText(`${p.title}\n${p.content}`));
@@ -329,8 +334,8 @@ export default function BreakfastRoundtable({ active = true }) {
         [key]: {
           status: 'loading',
           steps: [],
-          currentAction: runMode === 'quick' ? '正在进行快速解读' : FRAMEWORK_STEPS[0].loading,
-          currentLead: runMode === 'quick' ? 'buffett' : resolveLeadId(FRAMEWORK_STEPS[0].lead, guestList),
+          currentAction: runMode === 'quick' ? '正在进行快速解读' : frameworkSteps[0].loading,
+          currentLead: runMode === 'quick' ? 'buffett' : resolveLeadId(frameworkSteps[0].lead, guestList),
         },
       };
     });
@@ -340,6 +345,7 @@ export default function BreakfastRoundtable({ active = true }) {
 
     const payload = {
       news: { title: newsObj.title, content: newsObj.content, source: newsObj.source, time: newsObj.time },
+      chargeKey: newChargeKey(runMode === 'quick' ? 'breakfast-quick' : 'breakfast-deep'),
       hostId: 'buffett',
       guests: guestList.map((g) => ({ id: g.master.id, groupKey: g.groupKey })),
       mode: runMode,
@@ -380,7 +386,7 @@ export default function BreakfastRoundtable({ active = true }) {
         };
         for (const t of turnSeq) {
           setQuickStep({ speaker: t.speaker, action: t.key === 'summary' ? '正在总结…' : '正在解读…' });
-          const res = await fetch('/api/breakfast', {
+          const res = await membershipFetch('/api/breakfast', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -404,8 +410,8 @@ export default function BreakfastRoundtable({ active = true }) {
         saveDone(key, steps);
       } else {
         // 深度：事件穿透框架逐步推演
-        for (const step of FRAMEWORK_STEPS) {
-          const res = await fetch('/api/breakfast', {
+        for (const step of frameworkSteps) {
+          const res = await membershipFetch('/api/breakfast', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -420,7 +426,7 @@ export default function BreakfastRoundtable({ active = true }) {
           steps.push(data.result);
           setCache((prev) => {
             const cur = prev[key];
-            const nextDef = FRAMEWORK_STEPS[steps.length];
+            const nextDef = frameworkSteps[steps.length];
             return {
               ...prev,
               [key]: {
@@ -445,7 +451,7 @@ export default function BreakfastRoundtable({ active = true }) {
     } finally {
       if (abortRefs.current[key] === controller) delete abortRefs.current[key];
     }
-  }, []);
+  }, [complianceMode, frameworkSteps]);
 
   const start = () => {
     if (news) runAnalysis(news, guestKey, guests, mode);
@@ -513,7 +519,7 @@ export default function BreakfastRoundtable({ active = true }) {
     });
     (async () => {
       try {
-        const res = await fetch('/api/breakfast', {
+        const res = await membershipFetch('/api/breakfast', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -524,6 +530,7 @@ export default function BreakfastRoundtable({ active = true }) {
             stepKey: 'followup',
             followUp: q,
             followUpLead: leadId,
+            chargeKey: newChargeKey('breakfast-followup'),
             prevSteps: (entry.steps || []).map((st) => ({ title: st.title, content: st.content, pool: st.pool })),
             aiConfig: getAiConfig(),
           }),
@@ -558,7 +565,7 @@ export default function BreakfastRoundtable({ active = true }) {
     if (!t) throw new Error('请先选择提问对象');
     const convoText = (convo || []).map((m) => `${m.role === 'user' ? '我' : (t.master.name || '大师')}：${String(m.text || '').slice(0, 150)}`).join('\n');
     const context = [t.context, convoText].filter(Boolean).join('\n');
-    const res = await fetch('/api/breakfast', {
+    const res = await membershipFetch('/api/breakfast', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -569,6 +576,7 @@ export default function BreakfastRoundtable({ active = true }) {
         stepKey: 'followup',
         followUp: q,
         followUpLead: t.master.id,
+        chargeKey: newChargeKey('breakfast-followup'),
         prevSteps: (entry.steps || []).map((st) => ({ title: st.title, content: st.content, pool: st.pool })),
         aiConfig: getAiConfig(),
       }),
@@ -598,7 +606,9 @@ export default function BreakfastRoundtable({ active = true }) {
         iconId="breakfast"
         kicker="BREAKFAST NEWSROOM"
         title="巴菲特的早餐"
-        description="从左侧挑一条财经新闻，或自己贴一条，巴菲特与嘉宾会用「事件穿透投资框架」逐层解读，帮你捕捉值得关注的投资机会点。"
+        description={complianceMode
+          ? '合规研究版：保留新闻圆桌和逐步展开的交互，只梳理事实、时间线、影响链、风险与待验证问题；不输出受益股、买入区间或操作建议。'
+          : '从左侧挑一条财经新闻，或自己贴一条，巴菲特与嘉宾会用「事件穿透投资框架」逐层解读，帮你捕捉值得关注的投资机会点。'}
       />
       <div className="bk-layout">
         <aside className="bk-news-col">
@@ -801,7 +811,7 @@ export default function BreakfastRoundtable({ active = true }) {
             // 定调/相关性徽章：只处理 收束（方向）与 初筛（相关性）；其余步骤保持原文
             const pt = (isQuick || (!isGate && !isConclusion)) ? null : parseLeadingTag(s.content);
             const stBadge = pt && pt.emoji
-              ? (isGate ? RELEVANCE_LABELS[relevanceOf(pt.emoji)] : STANCE_LABELS[stanceOf(pt.emoji)])
+              ? (isGate ? RELEVANCE_LABELS[relevanceOf(pt.emoji)] : (complianceMode ? null : STANCE_LABELS[stanceOf(pt.emoji)]))
               : null;
             const pinned = isConclusion || isQuick || isGate;
             const expanded = pinned || entry.status !== 'done' || expandedKeys.has(s.stepKey);
@@ -835,7 +845,7 @@ export default function BreakfastRoundtable({ active = true }) {
                             const sp = turnSpeaker(t.speaker);
                             const isH = sp.id === host.id;
                             const { cleaned, emoji } = parseLeadingTag(t.text);
-                            const st = emoji ? STANCE_LABELS[stanceOf(emoji)] : null;
+                            const st = !complianceMode && emoji ? STANCE_LABELS[stanceOf(emoji)] : null;
                             return (
                               <div key={ti} className={`bk-turn-row${isH ? ' bk-turn-row-host' : ''}`}>
                                 <span className="bk-turn-row-avatar"><MasterAvatar master={sp} size={24} /></span>
@@ -865,7 +875,7 @@ export default function BreakfastRoundtable({ active = true }) {
                             </div>
                           )}
                         </div>
-                        {(() => {
+                        {!complianceMode && (() => {
                           const v = countStances(s.turns);
                           if (!(v.bull || v.bear || v.neutral)) return null;
                           return (
@@ -892,7 +902,7 @@ export default function BreakfastRoundtable({ active = true }) {
                     )}
                     {isConclusion && (
                       <>
-                        {Array.isArray(s.opportunities) && s.opportunities.length > 0 && (
+                        {!complianceMode && Array.isArray(s.opportunities) && s.opportunities.length > 0 && (
                           <div className="bk-conclusion-opps">
                             {s.opportunities.map((o, oi) => (
                               <div key={oi} className="bk-conclusion-opp">
@@ -907,7 +917,7 @@ export default function BreakfastRoundtable({ active = true }) {
                             ))}
                           </div>
                         )}
-                        {s.action && s.action.verdict && (
+                        {!complianceMode && s.action && s.action.verdict && (
                           <div className="bk-conclusion-action">
                             <span className="bk-action-verdict">操作建议：{s.action.verdict}</span>
                             {s.action.entry && <span>买入：{s.action.entry}</span>}
@@ -981,6 +991,7 @@ export default function BreakfastRoundtable({ active = true }) {
               })}
             </div>
           )}
+          {entry.status === 'done' && !(entry.followups || []).some((f) => f.status === 'loading') && <RewardButton />}
         </div>
         )}
         </section>
@@ -1052,6 +1063,7 @@ function filterFresh(items) {
 
 // ── 解读结果记忆：已完成的解读持久化到 localStorage，下次同一条新闻直接命中，不重复消耗 token ──
 const BK_MEMORY_KEY = 'thinktank_breakfast_memory';
+const BK_COMPLIANCE_MEMORY_KEY = 'thinktank_breakfast_memory_compliance_v1';
 const BK_MEMORY_MAX = 20;                 // 最多保留 20 条解读
 const BK_MEMORY_TTL = 7 * 24 * 60 * 60 * 1000; // 7 天过期
 // 规整：只留「已完成」且未过期；key 归一化为「内容哈希」（兼容旧格式 内容::嘉宾::模式），按时间倒序保留最近 N 条
@@ -1076,11 +1088,14 @@ function prepareMem(map) {
   keys.slice(BK_MEMORY_MAX).forEach((k) => delete out[k]);
   return out;
 }
-function loadBreakfastMemory() {
-  try { return prepareMem(JSON.parse(localStorage.getItem(BK_MEMORY_KEY) || '{}') || {}); }
+function breakfastMemoryKey(complianceMode = false) {
+  return complianceMode ? BK_COMPLIANCE_MEMORY_KEY : BK_MEMORY_KEY;
+}
+function loadBreakfastMemory(complianceMode = false) {
+  try { return prepareMem(JSON.parse(localStorage.getItem(breakfastMemoryKey(complianceMode)) || '{}') || {}); }
   catch (e) { return {}; }
 }
-function saveBreakfastMemory(map) {
-  try { localStorage.setItem(BK_MEMORY_KEY, JSON.stringify(prepareMem(map))); }
+function saveBreakfastMemory(map, complianceMode = false) {
+  try { localStorage.setItem(breakfastMemoryKey(complianceMode), JSON.stringify(prepareMem(map))); }
   catch (e) { /* ignore */ }
 }

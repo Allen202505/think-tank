@@ -5,6 +5,8 @@ import { generateJson, extractJson } from '../../../../lib/ai';
 import { SYSTEM_GUARD } from '../../../../lib/security';
 import { getClientIp, rateLimit, limitResponse, guardFreeDaily, quotaResponse } from '../../../../lib/rateLimit';
 import { buildDailyPrompt } from '../../../../lib/navalPrompts';
+import { isComplianceModeEnabled } from '../../../../lib/complianceMode';
+import { COMPLIANCE_AI_RULES } from '../../../../lib/compliancePolicy.mjs';
 import {
   navalDbEnabled,
   shanghaiToday,
@@ -30,6 +32,7 @@ function normalizeIssue(d, today, todayLabel) {
 }
 
 export async function POST(request) {
+  const complianceMode = isComplianceModeEnabled();
   const rl = rateLimit('naval:daily:' + getClientIp(request), { limit: 10, windowMs: 60000 });
   if (!rl.ok) return limitResponse(rl.retryAfter);
 
@@ -62,6 +65,7 @@ export async function POST(request) {
     const { raw, parsed } = await generateJson(
       [
         { role: 'system', content: SYSTEM_GUARD },
+        ...(complianceMode ? [{ role: 'system', content: COMPLIANCE_AI_RULES }] : []),
         { role: 'system', content: prompt },
         { role: 'user', content: `请生成今天（${todayLabel}）的每日投资知识点。` },
       ],

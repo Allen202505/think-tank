@@ -6,6 +6,10 @@ import { generateJson } from '../../../lib/ai';
 import { resolveSymbols, getQuote, getFinancials } from '../chat/marketData';
 import { getDeepAnalysis } from '../chat/uziSkills';
 import { CYCLE_DIMENSIONS, buildIndustryCyclePrompt, computeCycleTotal } from '../../../lib/industryCycle';
+import { isComplianceModeEnabled } from '../../../lib/complianceMode';
+import { COMPLIANCE_AI_RULES } from '../../../lib/compliancePolicy.mjs';
+import { containsActionableAdvice } from '../../../lib/complianceResearch';
+import { withMembershipRoute } from '../../../lib/membershipServer';
 
 const EM_SUGGEST = 'https://searchapi.eastmoney.com/api/suggest/get';
 const EM_BOARD_QUOTE = 'https://push2.eastmoney.com/api/qt/stock/get';
@@ -25,8 +29,11 @@ const fmtNum = (v, d = 2) => (num(v) == null ? '—' : num(v).toFixed(d));
 const clean = (s) => String(s || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 const todayCN = () => new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
-function buildMessages(prompt, userAsk) {
-  return [{ role: 'system', content: SYSTEM_GUARD }, { role: 'system', content: prompt }, { role: 'user', content: userAsk }];
+function buildMessages(prompt, userAsk, complianceMode = false) {
+  const messages = [{ role: 'system', content: SYSTEM_GUARD }, { role: 'system', content: prompt }];
+  if (complianceMode) messages.push({ role: 'system', content: COMPLIANCE_AI_RULES });
+  messages.push({ role: 'user', content: userAsk });
+  return messages;
 }
 
 async function fetchJson(url, timeoutMs = 10000) {
@@ -282,7 +289,8 @@ function normalizeResult(parsed, computed, sourceNotes, asOf) {
   };
 }
 
-export async function POST(request) {
+async function handlePost(request) {
+  const complianceMode = isComplianceModeEnabled();
   const ip = getClientIp(request);
   const rl = rateLimit(`industry-cycle:${ip}`, { limit: 10, windowMs: 60000 });
   if (!rl.ok) return limitResponse(rl.retryAfter);
@@ -316,9 +324,15 @@ export async function POST(request) {
     const stockName = quote.name || info.name || symbolInput;
     const asOf = new Date().toISOString();
     const dataSection = buildDataSection({ info, quote, fin, deep, board });
-    const prompt = buildIndustryCyclePrompt({ stockName, symbol: info.symbol, dataSection, userIndustryData });
+    const basePrompt = buildIndustryCyclePrompt({ stockName, symbol: info.symbol, dataSection, userIndustryData });
+    const prompt = complianceMode
+      ? `${basePrompt}\n\n【合规模式额外要求】\n只做行业周期指标、公司经营传导和数据缺口的事实分析。不要判断这只股票是否值得买入、卖出或持有，不给目标价、买点、卖点、仓位或收益预测；summary.opportunity 只描述需要继续观察的行业变化，final.judgement 固定输出“中性”，final.reason 只说明数据局限。`
+      : basePrompt;
+    const userAsk = complianceMode
+      ? `请仅基于公开数据梳理 ${stockName}（${info.symbol}）的行业周期、公司经营传导与数据缺口，不做买卖判断。`
+      : `请判断 ${stockName}（${info.symbol}）所在行业的周期位置，并完成公司周期与股票位置的三重判断。`;
     const { raw, parsed } = await generateJson(
-      buildMessages(prompt, `请判断 ${stockName}（${info.symbol}）所在行业的周期位置，并完成公司周期与股票位置的三重判断。`),
+      buildMessages(prompt, userAsk, complianceMode),
       '严格按提示词中的 JSON 结构输出',
       5600,
       false,
@@ -345,6 +359,12 @@ export async function POST(request) {
       userIndustryData ? { name: '用户补充行业数据', date: '以用户填写为准', url: '' } : null,
     ].filter(Boolean);
     const analysis = normalizeResult(parsed, computed, sourceNotes, asOf);
+    if (complianceMode) {
+      analysis.final = { judgement: '中性', reason: '合规模式仅展示公开数据与周期指标，不形成投资判断。' };
+      if (containsActionableAdvice(analysis)) {
+        return Response.json({ error: '本次结果包含具体交易判断，合规模式已拦截。请重新获取行业周期数据。' }, { status: 422 });
+      }
+    }
     return Response.json({
       ok: true,
       result: {
@@ -369,4 +389,13 @@ export async function POST(request) {
       { status: 500 },
     );
   }
+}
+
+function resolveIndustryCycleCharge(body) {
+  if (!String(body?.symbol || '').trim()) return { skip: true };
+  return { feature: 'industry_cycle', chargeKey: body.chargeKey };
+}
+
+export async function POST(request) {
+  return withMembershipRoute(handlePost, resolveIndustryCycleCharge)(request);
 }

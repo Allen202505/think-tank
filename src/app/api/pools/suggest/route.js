@@ -4,6 +4,7 @@
 import { generateJson } from '../../../../lib/ai';
 import { getClientIp, rateLimit, limitResponse, guardFreeDaily, quotaResponse } from '../../../../lib/rateLimit';
 import { PRESET_POOLS } from '../../../../data/masterPools';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../../lib/complianceMode';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 
@@ -58,6 +59,7 @@ function matchPreset(query) {
 }
 
 export async function POST(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('大师选股池检索');
   try {
   const _rl = rateLimit('pools-suggest:' + getClientIp(request), { limit: 30, windowMs: 60000 });
   if (!_rl.ok) return limitResponse(_rl.retryAfter);

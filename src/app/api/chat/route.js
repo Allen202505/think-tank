@@ -6,8 +6,12 @@ import { getQuoteContext } from './quoteContext.js';
 import { getClientIp, rateLimit, limitResponse, guardFreeDaily, quotaResponse } from '../../../lib/rateLimit';
 import { SYSTEM_GUARD } from '../../../lib/security';
 import { resolveAiConfig, buildProviderHeaders, buildProviderBody, resolveLlmUrl } from '../../../lib/llm.js';
+import { isComplianceModeEnabled } from '../../../lib/complianceMode';
+import { COMPLIANCE_AI_RULES, COMPLIANCE_REFUSAL_MESSAGE, detectDirectAdviceRequest, hasActionableInvestmentAdvice } from '../../../lib/compliancePolicy.mjs';
+import { withMembershipRoute } from '../../../lib/membershipServer';
 
-export async function POST(request) {
+async function handlePost(request) {
+  const complianceMode = isComplianceModeEnabled();
   try {
   const _rl = rateLimit('chat:' + getClientIp(request), { limit: 40, windowMs: 60000 });
   if (!_rl.ok) return limitResponse(_rl.retryAfter);
@@ -24,11 +28,20 @@ export async function POST(request) {
       );
     }
 
+    const userQuery = body.query || body.userQuery || '';
+    if (complianceMode) {
+      const advice = detectDirectAdviceRequest(userQuery);
+      if (advice.blocked) return Response.json({ content: [{ text: COMPLIANCE_REFUSAL_MESSAGE }] });
+    }
+
     let messages = Array.isArray(body.messages) ? [...body.messages] : [];
-    messages = [{ role: 'system', content: SYSTEM_GUARD }, ...messages];
+    messages = [
+      { role: 'system', content: SYSTEM_GUARD },
+      ...(complianceMode ? [{ role: 'system', content: COMPLIANCE_AI_RULES }] : []),
+      ...messages,
+    ];
 
     // 信息层梳理：优先使用前端已生成的最新数据快照；否则按 query 现拉
-    const userQuery = body.query || body.userQuery || '';
     const providedSnapshot = typeof body.snapshot === 'string' ? body.snapshot : '';
     const quoteText = providedSnapshot || (await getQuoteContext(userQuery).catch(() => ''));
     if (quoteText && messages.length > 0) {
@@ -65,7 +78,8 @@ export async function POST(request) {
     }
 
     const data = await response.json();
-    const content = data.choices?.[0]?.message?.content ?? '';
+    let content = data.choices?.[0]?.message?.content ?? '';
+    if (complianceMode && hasActionableInvestmentAdvice(content)) content = COMPLIANCE_REFUSAL_MESSAGE;
 
     // 返回与前端约定格式一致：content 数组，每项含 text
     return Response.json({ content: [{ text: content }] });
@@ -76,4 +90,17 @@ export async function POST(request) {
       { status: 500 },
     );
   }
+}
+
+function resolveChatCharge(body) {
+  if (!body || !Array.isArray(body.messages) || body.messages.length === 0) return { skip: true };
+  const q = String(body.query || body.userQuery || '').trim();
+  if (q && detectDirectAdviceRequest(q).blocked) return { skip: true };
+  const allowed = new Set(['master_pk', 'master_pk_followup', 'master_reply']);
+  const feature = allowed.has(body.chargeFeature) ? body.chargeFeature : 'master_pk';
+  return { feature, chargeKey: body.chargeKey };
+}
+
+export async function POST(request) {
+  return withMembershipRoute(handlePost, resolveChatCharge)(request);
 }

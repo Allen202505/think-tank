@@ -13,6 +13,9 @@ import { loadPublicLeagueSnapshot, savePublicLeagueSnapshot } from '../../../lib
 import { loadPlansFromDb } from '../../../lib/masterLeaguePlansDb.js';
 import { fetchIndexSummary, fetchStockQuote } from '../../../lib/marketSnapshot.mjs';
 import { getClientIp, limitResponse, rateLimit } from '../../../lib/rateLimit';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../lib/complianceMode';
+import { FEATURE_KEYS, canAccessFeatureForRequest, featureBlockedResponse } from '../../../lib/featureAccess.js';
+import { isMasterLeagueInternalRequest } from '../../../lib/masterLeagueInternalAuth.mjs';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -264,8 +267,12 @@ function clipStoredLeagueToCompetitionStart(stored) {
 }
 
 export async function GET(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('大师实盘联赛');
   const limited = rateLimit(`master-league:${getClientIp(request)}`, { limit: 30, windowMs: 60000 });
   if (!limited.ok) return limitResponse(limited.retryAfter);
+  if (!isMasterLeagueInternalRequest(request) && !(await canAccessFeatureForRequest(request, FEATURE_KEYS.MASTER_LEAGUE))) {
+    return featureBlockedResponse('大师实盘联赛');
+  }
 
   // AI 生成的每日计划（读不到就全部走预置剧本，页面不受影响）
   const aiPlans = await loadPlansSafely();

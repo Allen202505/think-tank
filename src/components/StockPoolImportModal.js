@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { PRESET_MASTERS } from '../data/masters';
 import { ensureAiReady, getAiConfig } from '../lib/aiGate';
+import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 
 import { loadUserPoolsLocal as loadUserPools, saveUserPoolsLocal as saveUserPools, upsertPoolServer } from '../lib/userPools';
 import { useAuth } from '../lib/authProvider';
@@ -143,10 +144,10 @@ export default function StockPoolImportModal({ open, onClose, initialType = 'min
     setExtractEmpty(false);
     const isUrl = /^https?:\/\/\S+$/i.test(val);
     try {
-      const res = await fetch('/api/pools/extract', {
+      const res = await membershipFetch('/api/pools/extract', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...(isUrl ? { url: val } : { text: val }), aiConfig: getAiConfig() }),
+        body: JSON.stringify({ ...(isUrl ? { url: val } : { text: val }), chargeKey: newChargeKey('pool-import'), aiConfig: getAiConfig() }),
       });
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || '提取失败，请重试');

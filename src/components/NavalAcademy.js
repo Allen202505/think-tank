@@ -8,6 +8,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { MasterAvatar } from './ui';
 import AskDrawer from './AskDrawer';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
+import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { NAVAL } from '../lib/navalPrompts';
 import { useAuth } from '../lib/authProvider';
 import { supabaseEnabled } from '../lib/supabaseClient';
@@ -15,6 +16,9 @@ import { loadTerms, saveTerms, upsertTerm, pushTermsCloud, notifyTermsChanged, a
 import { renderInlineRich } from '../lib/renderInlineMd';
 import TermLibraryModal from './TermLibraryModal';
 import ModuleHero from './ModuleHero';
+import RewardButton from './RewardButton';
+import Dice3D from './Dice3D';
+import { useComplianceMode } from './ComplianceModeProvider';
 
 const LS_KEY = 'thinktank_naval_issues';
 const ASK_HISTORY_KEY = 'thinktank_naval_ask_history';
@@ -104,6 +108,12 @@ function renderRich(text, keyBase, highlights) {
 
 export default function NavalAcademy() {
   const { user } = useAuth();
+  const { enabled: complianceMode } = useComplianceMode();
+  const assistantName = complianceMode ? '知识助手' : NAVAL.name;
+  const assistantTitle = complianceMode ? '金融通识讲解' : NAVAL.title;
+  const drawerMaster = complianceMode
+    ? { ...NAVAL, name: assistantName, title: assistantTitle, style: '', biography: '', quote: '', avatar: '' }
+    : NAVAL;
   const [mode, setMode] = useState('ask'); // ask | daily
 
   // ── 模块1：知识点提问 ──
@@ -212,10 +222,10 @@ export default function NavalAcademy() {
     setThread((prev) => (fresh ? [{ role: 'user', text: msg }] : [...prev, { role: 'user', text: msg }]));
     setQuery('');
     try {
-      const res = await fetch('/api/naval/ask', {
+      const res = await membershipFetch('/api/naval/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query: msg, aiConfig: getAiConfig() }),
+        body: JSON.stringify({ query: msg, chargeKey: newChargeKey('naval-ask'), aiConfig: getAiConfig() }),
       });
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || '讲解失败，请重试');
@@ -306,17 +316,17 @@ export default function NavalAcademy() {
   const onAskNaval = useCallback(async (q, convo) => {
     const ctx = [
       drawerContext,
-      ...(convo || []).map((m) => `${m.role === 'user' ? '我问' : NAVAL.name}：${String(m.text || '').slice(0, 200)}`),
+      ...(convo || []).map((m) => `${m.role === 'user' ? '我问' : assistantName}：${String(m.text || '').slice(0, 200)}`),
     ].filter(Boolean).join('\n');
-    const res = await fetch('/api/naval/ask', {
+    const res = await membershipFetch('/api/naval/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: q, context: ctx || undefined, aiConfig: getAiConfig() }),
+      body: JSON.stringify({ query: q, context: ctx || undefined, chargeKey: newChargeKey('naval-ask'), aiConfig: getAiConfig() }),
     });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || '回复失败，请重试');
     return { content: data.result.content, keyPoint: data.result.keyPoint || '' };
-  }, [drawerContext]);
+  }, [drawerContext, assistantName]);
 
   const openDrawer = useCallback((content) => {
     setDrawerContext(String(content || '').slice(0, 300));
@@ -403,9 +413,11 @@ export default function NavalAcademy() {
     <div className="nv-workspace">
       <ModuleHero
         iconId="naval"
-        kicker="MENTAL MODELS · COMPOUNDING"
+        kicker={complianceMode ? 'FINANCIAL LITERACY' : 'MENTAL MODELS · COMPOUNDING'}
         title="纳瓦尔知识学堂"
-        description="把财务与投资概念讲透：可以直接提问，也可以每天用 3 个知识点建立自己的底层投资框架。"
+        description={complianceMode
+          ? '合规通识版：学习财务与投资通识，理解概念、指标和计算方法；不评价具体证券，不提供买卖建议。'
+          : '把财务与投资概念讲透：可以直接提问，也可以每天用 3 个知识点建立自己的底层投资框架。'}
       />
       <div className="nv-layout">
       {/* ── 左栏：纳瓦尔 + 页签 + 列表 ── */}
@@ -422,7 +434,7 @@ export default function NavalAcademy() {
           <div className="nv-terms-hint">💡 在网页任意处选中文字，点右键即可快速添加词条</div>
         </div>
 
-        <div className="nv-news-tabs" role="tablist" aria-label="纳瓦尔知识学堂功能">
+        <div className="nv-news-tabs" role="tablist" aria-label={complianceMode ? '金融知识学堂功能' : '纳瓦尔知识学堂功能'}>
           <button type="button" role="tab" className={mode === 'ask' ? 'active' : ''} aria-selected={mode === 'ask'} onClick={() => setMode('ask')}>💡 知识点提问</button>
           <button type="button" role="tab" className={mode === 'daily' ? 'active' : ''} aria-selected={mode === 'daily'} onClick={() => setMode('daily')}>📅 每日知识点</button>
         </div>
@@ -484,7 +496,7 @@ export default function NavalAcademy() {
         {mode === 'ask' && (
           <div className="nv-ask">
             <div className="mg-card nv-ask-card">
-              <div className="mg-card-label">想弄懂哪个投资/财务问题？</div>
+              <div className="mg-card-label">{complianceMode ? '想弄懂哪个金融概念或财务指标？' : '想弄懂哪个投资/财务问题？'}</div>
               <textarea
                 className="mg-input nv-input"
                 rows={3}
@@ -510,9 +522,9 @@ export default function NavalAcademy() {
                   return (
                     <div key={i} className="mg-speech nv-answer">
                       <div className="mg-speech-head">
-                        <MasterAvatar master={NAVAL} size={28} />
-                        <span className="mg-speech-name">{NAVAL.name}</span>
-                        <span className="mg-speech-tag">{NAVAL.title}</span>
+                        {!complianceMode && <MasterAvatar master={NAVAL} size={28} />}
+                        <span className="mg-speech-name">{assistantName}</span>
+                        <span className="mg-speech-tag">{assistantTitle}</span>
                       </div>
                       <div className="mg-speech-body" onMouseUp={(e) => handleAnswerMouseUp(e, prevQ, m)}>{(() => {
   const termName = deriveTermName(prevQ);
@@ -561,10 +573,11 @@ export default function NavalAcademy() {
                 })}
                 {askLoading && (
                   <div className="mg-loading nv-loading">
-                    <MasterAvatar master={NAVAL} size={24} />
-                    <span>{NAVAL.name} 正在整理思路…</span>
+                    <Dice3D size={34} spinning />
+                    <span>{assistantName} 正在整理思路…</span>
                   </div>
                 )}
+                {!askLoading && thread.some((m) => m.role === 'naval' && m.content) && <RewardButton />}
                 <div ref={threadEndRef} />
               </div>
             )}
@@ -592,7 +605,7 @@ export default function NavalAcademy() {
                 </>
               ) : (
                 <>
-                  <div className="nv-today-empty">今天还没生成，点一下让纳瓦尔开课 👇</div>
+                  <div className="nv-today-empty">{complianceMode ? '今天还没生成，点一下开始今日知识点 👇' : '今天还没生成，点一下让纳瓦尔开课 👇'}</div>
                   <div className="mg-foot">
                     <button type="button" className="mg-btn" disabled={genLoading} onClick={generateToday}>
                       {genLoading ? '生成中，约需 1 分钟…' : '⚡ 生成今日知识点'}
@@ -604,16 +617,19 @@ export default function NavalAcademy() {
 
             {dailyError && <div className="mg-error">{dailyError}</div>}
 
-            {activeIssue && activeIssue.content && (
-              <div className="mg-speech nv-issue-view">
-                <div className="nv-issue-view-head">
-                  <span className="nv-issue-view-label">{issueLabel(activeIssue.issue_date)}</span>
-                  <span className="nv-issue-view-title">{activeIssue.title}</span>
+            {activeIssue && activeIssue.content && !viewLoading && !genLoading && (
+              <>
+                <div className="mg-speech nv-issue-view">
+                  <div className="nv-issue-view-head">
+                    <span className="nv-issue-view-label">{issueLabel(activeIssue.issue_date)}</span>
+                    <span className="nv-issue-view-title">{activeIssue.title}</span>
+                  </div>
+                  <div className="mg-speech-body">{renderRich(activeIssue.content, `issue${activeIssue.issue_date}`)}</div>
                 </div>
-                <div className="mg-speech-body">{renderRich(activeIssue.content, `issue${activeIssue.issue_date}`)}</div>
-              </div>
+                <RewardButton />
+              </>
             )}
-            {viewLoading && <div className="mg-loading nv-loading">加载期数中…</div>}
+            {viewLoading && <div className="mg-loading nv-loading"><Dice3D size={34} spinning /><span>加载期数中…</span></div>}
             {mode === 'daily' && !activeIssue && !viewLoading && todayIssue && (
               <div className="nv-empty nv-tip">← 从左侧选择一期历史，或点「查看今日全文」。</div>
             )}
@@ -644,7 +660,7 @@ export default function NavalAcademy() {
       {/* 举手提问（与其它模块一致） */}
       {askDrawerOpen && (
         <AskDrawer
-          master={NAVAL}
+          master={drawerMaster}
           context={drawerContext}
           onClose={() => setAskDrawerOpen(false)}
           onAsk={onAskNaval}

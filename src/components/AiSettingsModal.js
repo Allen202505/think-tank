@@ -4,8 +4,10 @@
 // Key 只保存在浏览器本地（localStorage），请求时即用即弃，不落服务器。
 import { useEffect, useState } from 'react';
 import { PROVIDERS, loadAiConfig, saveAiConfig, getFreeRemaining, FREE_LIMIT } from '../lib/aiGate';
+import { useMembershipConfig } from './ComplianceModeProvider';
 
 export default function AiSettingsModal({ open, onClose }) {
+  const { enabled: membershipEnabled } = useMembershipConfig();
   const [provider, setProvider] = useState('deepseek');
   const [apiKey, setApiKey] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -55,10 +57,12 @@ export default function AiSettingsModal({ open, onClose }) {
         </div>
 
         <p className="ai-settings-note">
-          {freeLeft > 0
-            ? <>免费体验剩余 <strong>{freeLeft}</strong> 次；用完后请配置你自己的 API Key 继续使用。</>
-            : <>免费体验已用完。请配置你自己的 API Key 继续使用。</>}
-          你的 Key 只保存在本机浏览器，仅用于本次请求调用，不会上传保存。
+          {membershipEnabled
+            ? <>年度会员使用自己的 API Key 时，平台研究功能不扣积分；非会员使用自己的 Key 仍按积分计费。你的 Key 只保存在本机浏览器，仅用于本次请求调用，不会上传保存。</>
+            : <>{freeLeft > 0
+              ? <>免费体验剩余 <strong>{freeLeft}</strong> 次；用完后请配置你自己的 API Key 继续使用。</>
+              : <>免费体验已用完。请配置你自己的 API Key 继续使用。</>}
+              你的 Key 只保存在本机浏览器，仅用于本次请求调用，不会上传保存。</>}
         </p>
 
         <div className="ai-settings-field">

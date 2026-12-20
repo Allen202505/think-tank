@@ -12,6 +12,7 @@
 // 前端用 summary.rating / summary.eps 做兜底展示，
 // 避免大量股票因为「研报没写目标价」而整列空白。
 import { getClientIp, rateLimit, limitResponse } from '../../../../lib/rateLimit';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../../lib/complianceMode';
 
 const REPORT_API = 'https://reportapi.eastmoney.com/report/list';
 const F10_API = 'https://emweb.securities.eastmoney.com/PC_HSF10/ProfitForecast/PageAjax';
@@ -124,6 +125,7 @@ async function safe(fn, fallback) {
 }
 
 export async function GET(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('机构评级与目标价');
   const url = new URL(request.url);
   const code = String(url.searchParams.get('code') || '').trim();
   // 仅支持 A 股 6 位代码（美股/港股暂无目标价数据源）

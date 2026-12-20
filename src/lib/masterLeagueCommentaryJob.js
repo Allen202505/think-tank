@@ -7,6 +7,7 @@ import { saveCommentaryToDb } from './masterLeagueCommentaryDb.js';
 import { buildMarketOverview, fetchIndustryBoards, fetchIndexSummary } from './marketSnapshot.mjs';
 import { resolveAiConfig } from './llm.js';
 import { getAgentLedger } from './masterLeagueAgent.mjs';
+import { getMasterLeagueInternalHeaders } from './masterLeagueInternalAuth.mjs';
 
 // 判断是否周末（只看日期本身，不受服务器时区影响）
 export function isWeekendDate(date) {
@@ -55,7 +56,7 @@ export async function buildMarketLine() {
 
 async function loadLeague(origin) {
   try {
-    const response = await fetch(`${origin}/api/master-league`, { cache: 'no-store' });
+    const response = await fetch(`${origin}/api/master-league`, { headers: getMasterLeagueInternalHeaders(), cache: 'no-store' });
     const payload = await response.json();
     return { accounts: payload?.data?.accounts || [], ranking: payload?.data?.ranking || [] };
   } catch {

@@ -4,6 +4,7 @@ import { resolveSymbols, getYahoo, getQuote } from '../chat/marketData.js';
 import { getClientIp, rateLimit, limitResponse } from '../../../lib/rateLimit';
 import { mergeQuoteIntoBars, parseEastmoneyQuotePayload } from '../../../lib/stockPoolQuote.mjs';
 import { marketOfSecid, ttlForMarket } from './marketTime.js';
+import { getPoolLevelsForRequest } from '../../../lib/featureAccess.js';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 const EM_ULIST = 'https://push2.eastmoney.com/api/qt/ulist.np/get';
@@ -351,6 +352,10 @@ export async function POST(request) {
   if (!_rl.ok) return limitResponse(_rl.retryAfter);
 
     const body = await request.json();
+    const poolId = String(body.poolId || '').trim();
+    const poolLevelsPromise = poolId === 'pool_cambrian'
+      ? getPoolLevelsForRequest(request, poolId)
+      : Promise.resolve(null);
     const symbols = Array.isArray(body.symbols) ? body.symbols.map((s) => String(s).trim()).filter(Boolean).slice(0, 100) : []; // 上限 100 只（寒武纪等预置池超 50 只）
     const days = Math.min(1300, Math.max(2, Number(body.days) || 60));
     const period = String(body.period || 'today'); // today | yesterday | week | 30/60/120/250/500/750
@@ -476,12 +481,14 @@ export async function POST(request) {
     for (const m of __markets) __minTtl = Math.min(__minTtl, ttlForMarket(m, new Date(__now)));
     const cacheUntilMs = Number.isFinite(__minTtl) ? __now + __minTtl : __now;
 
+    const poolLevels = await poolLevelsPromise;
     return Response.json({
       ok: true,
       meta: { cacheUntilMs },
       result: {
         window: { days, start: okStocks[0]?.startDate || null, end: okStocks[0]?.endDate || null },
         stocks,
+        ...(poolLevels ? { levels: poolLevels } : {}),
         index: {
           name: '上证指数',
           ret: indexRet,

@@ -22,6 +22,139 @@
 6. 服务器 crontab 每分钟运行 `scripts/auto-deploy-tencent.sh`；push `main` 后检测到新提交即自动执行 `scripts/deploy-tencent.sh`，并校验 `/api/health` 返回的构建 commit。
 7. `scripts/run-daily-cron.sh` 由 crontab 每小时 `:35` 唤醒，只在北京时间 15:35–15:44 执行每日联赛任务。
 
+### 合规模式开关
+
+在 `/opt/think-tank/.env.production` 中设置：
+
+```bash
+COMPLIANCE_MODE=0   # 完整版（默认）
+COMPLIANCE_MODE=1   # 合规预览版：保留原模块名，输出改为研究、事实和投教
+```
+
+线上当前保持 `COMPLIANCE_MODE=0`，即维持原完整版；该开关只在服务端环境变量控制，前端不提供切换入口。修改 `.env.production` 后执行 `docker compose up -d`（无需重新构建）即可切换。开启合规模式后：
+
+- 前端导航、功能大厅、SEO/sitemap 自动收口；合规版保留大师PK（研究版）、巴菲特的早餐（研究版）、基础面研究、芒格教你读财报（事实解读版）、纳瓦尔知识学堂（通识版）、供应链瓶颈分析（研究版）、行业周期分析（数据版）、我的自选股、上证指数脱水；
+- 前端隐藏大师实盘联赛、缠中说禅、选股策略大赏、跟踪大师动态四个入口，源码和完整版代码保留；
+- 保留原交互的模块走同一入口的合规分支：`/api/chat`、`/api/breakfast`、`/api/fundamental`、`/api/stock-choke`、`/api/explain`、`/api/context`、`/api/match-masters` 在合规模式注入研究规则、拦截直接荐股诉求并过滤输出；`/api/industry-cycle` 改用数据型提示词并隐藏股票位置、周期矩阵和最终投资判断；
+- 仍隐藏模块的旧接口返回 `403 COMPLIANCE_MODE_BLOCKED`：`/api/zen`、`/api/strategy-extract`、`/api/master-league*`、`/api/pools/review|suggest|ratings`、`/api/virtual-master`、`/api/share-results` 等；
+- 历史分享页 `/share/<id>` 暂不展示；
+- 每日联赛定时任务自动跳过，避免继续生成交易计划；
+- `/api/compliance/status` 可查看当前开关状态。
+
+本地验证：`npm run dev:compliance`，或直接访问 `http://127.0.0.1:3000/api/compliance/status`。
+
+### 会员 / 积分 / 支付
+
+会员系统在合规模式开启时默认跟随启用（`MEMBERSHIP_ENABLED` 留空即跟随 `COMPLIANCE_MODE`）。测试环境与生产环境的配置不同：
+
+**测试环境（本地/预发）**
+
+```bash
+MEMBERSHIP_ENABLED=1
+MEMBERSHIP_TEST_MODE=1
+MEMBERSHIP_STORE=local
+# 可选：指定本地 JSON 文件
+# MEMBERSHIP_STORE_FILE=/opt/think-tank/.data/membership-store.json
+```
+
+- 本地测试数据写入 `.data/membership-store.json`（已加入 `.gitignore`）。
+- 会员中心点击「使用测试账号」登录，购买时显示二维码和「模拟支付成功（测试模式）」按钮，不会发起真实扣款。
+- 测试账号可输入 `tester-a` / `tester-b` 切换，用来验证邀请奖励、积分余额、会员开通和流水。
+- 合规会员测试临时启动示例（仅用于测试，不要写入线上默认配置）：`COMPLIANCE_MODE=1 MEMBERSHIP_ENABLED=1 MEMBERSHIP_TEST_MODE=1 MEMBERSHIP_STORE=local npx next start -p 3211`。
+
+**生产环境**
+
+1. 在 Supabase SQL Editor 执行 `supabase/membership.sql`（创建账户、订单、积分流水、邀请表和原子 RPC）。
+2. 在 `/opt/think-tank/.env.production` 设置：
+
+```bash
+COMPLIANCE_MODE=1
+MEMBERSHIP_ENABLED=1
+MEMBERSHIP_TEST_MODE=0
+MEMBERSHIP_STORE=supabase
+MEMBERSHIP_NOTIFY_BASE_URL=https://yieldglide.com
+NEXT_PUBLIC_SITE_URL=https://yieldglide.com
+# Supabase service_role（已有）
+SUPABASE_SERVICE_ROLE_KEY=...
+```
+
+3. 配置微信支付 v3 Native：
+
+```bash
+WECHAT_PAY_APP_ID=...
+WECHAT_PAY_MCH_ID=...
+WECHAT_PAY_SERIAL_NO=...
+WECHAT_PAY_API_V3_KEY=...          # 32 字节 APIv3 密钥
+WECHAT_PAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+WECHAT_PAY_PLATFORM_CERT="-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----"
+```
+
+微信商户平台回调地址填写：`https://yieldglide.com/api/membership/pay/wechat/notify`。
+
+4. 配置支付宝当面付：
+
+```bash
+ALIPAY_APP_ID=...
+ALIPAY_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
+ALIPAY_PUBLIC_KEY="-----BEGIN PUBLIC KEY-----\n...\n-----END PUBLIC KEY-----"
+ALIPAY_GATEWAY=https://openapi.alipay.com/gateway.do
+```
+
+支付宝开放平台异步通知地址填写：`https://yieldglide.com/api/membership/pay/alipay/notify`。
+
+5. 上线后验证：
+   - `GET /api/membership/status`：未登录返回套餐配置；登录后返回余额/会员/流水。
+   - `POST /api/membership/orders`：生成微信/支付宝二维码；`GET /api/membership/orders/[id]` 轮询订单状态。
+   - 支付回调验签、金额校验和幂等开通：年度会员订单状态 `paid`，账户积分 +1,200，会员期顺延 365 天，流水记录 `kind='order'`。当前不单独售卖积分，也不提供积分加油包。
+   - 会员中心四个 Tab（会员与积分、购买/续费、邀请好友、积分明细）可正常打开；移动端入口为顶部「★ 会员」按钮。
+   - 真实支付回调必须在公网 HTTPS 下测试；测试环境没有商户凭证时只能使用 `MEMBERSHIP_TEST_MODE=1` 的模拟支付。
+
+> 注意：`MEMBERSHIP_TEST_MODE=1` 时 `/api/membership/orders/[id]/mock-pay` 才可用，生产环境必须设为 `0`。支付、退款、发票、税务和“真实人物姓名/头像 + AI 模拟”的合规边界仍建议由律师和财务确认。
+
+### 纯赞助
+
+赞助入口显示在所有页面左下角：桌面端放在左侧栏底部、问题反馈入口上方；移动端位于左下角导航上方。说明用途为服务器、域名、数据接口和日常运营维护；各分析结果底部提供复用同一弹窗的「打赏支持」入口，且只在结果输出完成后展示。无需登录，纯自愿，不换会员、积分、专属内容或投资回报。当前版本直接使用站长提供的个人经营收款码：
+
+- 微信收款码：`public/sponsor-wechat.jpg`
+- 支付宝收款码：`public/sponsor-alipay.jpg`
+- 点击「赞助维护」后可在弹窗内切换微信/支付宝，显示对应收款码；用户在付款页手动输入金额（页面给出 10 / 30 / 50 / 100 元参考），站长自行在收款平台核对到账。
+- 个人静态收款码没有订单回调与自动核销，因此页面不显示“已支付/已到账”，也不会产生会员、积分或积分流水。
+- 替换收款码图片后重新构建/部署即可生效；静态模式不需要配置微信/支付宝商户密钥，也不需要执行 `supabase/sponsor.sql`。
+- 弹窗文案说明赞助将用于网站服务器、域名、数据接口和日常运营维护、帮助覆盖持续运行成本，并向使用、反馈和建议我们的用户致谢；同时明确“不提供会员、积分、专属内容或投资回报”。
+
+> 个人收款码的使用需遵守微信支付/支付宝平台规则，并确认退款、发票、税务和用户沟通口径。
+
+### 功能白名单（选股池价位 / 缠中说禅 / 大师实盘联赛）
+
+以下功能只对白名单中的已登录用户开放：
+
+- `pool_levels`：寒武纪鱼池入场/重仓/第一次止盈/第二次止盈价格；
+- `zen_short`：缠中说禅 · 看短线和 `/api/zen`；
+- `master_league`：大师实盘联赛入口和 `/api/master-league`、`/api/master-league/commentary`（GET）、`/api/master-league/tools`。
+
+1. 在 Supabase SQL Editor 执行 `supabase/feature_access.sql`，创建 `feature_access_whitelist` 表；脚本已加入三个 feature_key 的 `zhh0551@gmail.com`。
+2. 可在 `.env.production` 增加服务端配置（不要加 `NEXT_PUBLIC_` 前缀）：
+   ```bash
+   FEATURE_WHITELIST_POOL_LEVELS=zhh0551@gmail.com
+   FEATURE_WHITELIST_ZEN_SHORT=zhh0551@gmail.com
+   FEATURE_WHITELIST_MASTER_LEAGUE=zhh0551@gmail.com
+   ```
+3. 数据库表按 `feature_key`、`email`、`enabled` 管理；新增后约 1 分钟内生效（服务端缓存 60 秒）。
+4. 未登录、非白名单用户看不到入口，也不能通过深链打开；受限 API 返回 `403 FEATURE_NOT_AVAILABLE`。合规模式下这两个功能仍按合规策略对所有账号隐藏/拦截。
+5. 大师联赛内部任务使用 `x-master-league-internal` 头访问数据，生产值为 `CRON_SECRET`，浏览器用户不会持有该凭据。白名单邮箱和价位数据不会进入前端 bundle。
+
+**预留动态支付接口（当前前端未调用）**
+
+代码中仍保留 `POST /api/sponsor/orders`、`GET /api/sponsor/orders/[id]`、`POST /api/sponsor/orders/[id]/mock-pay`、`POST /api/sponsor/pay/wechat/notify`、`POST /api/sponsor/pay/alipay/notify` 与 `supabase/sponsor.sql`，供未来申请微信支付/支付宝商户号后启用动态金额二维码和自动到账确认。届时应执行 `supabase/sponsor.sql`、配置商户参数和 `MEMBERSHIP_NOTIFY_BASE_URL`，并把前端切回订单接口。
+
+### 微信联系入口
+
+桌面端左侧栏底部（原会员中心入口位置，位于赞助本站下方）显示「问题反馈 / 扫码反馈问题或建议」，点击后以 Portal 弹层展示个人微信二维码。
+
+- 默认图片：`public/my-qr.jpg`；替换图片后需重新构建或在部署环境设置 `NEXT_PUBLIC_QR_CODE_URL` 覆盖。
+- 弹层支持关闭按钮、点击空白处、`Esc` 关闭和「新窗口打开」；在移动端侧栏隐藏时不显示。
+- 该入口仅用于反馈与交流，不恢复分享入口，也不承担赞助收款。
+
 ## 三、百度搜索资源平台（ziyuan.baidu.com）提交 sitemap
 
 1. 用百度账号登录 https://ziyuan.baidu.com
@@ -70,3 +203,34 @@
 5. 验证新闻分析、行业周期、上证指数脱水、基本面、供应链和财报阅读，再按 `submission/提审包说明.md` 重新评估类目与提交审核。
 
 注意：新增公司、行业、指数和财报分析后，必须在微信公众平台重新确认主体资质与开放类目。小程序仍不提供买卖指令、目标价、收益预测、交易或支付入口。
+
+## 七、网站每日访问统计（Nginx 日志 + 内置仪表盘）
+
+生产统计入口：`https://yieldglide.com/__stats/`。页面使用 HTTP Basic Auth（用户名 `stats`），首次查看可在腾讯云服务器读取凭据：
+
+```bash
+ssh -i ~/.ssh/think-tank-tencent_ed25519 ubuntu@124.156.180.247 \
+  'sudo cat /root/.think-tank-stats-credentials'
+```
+
+组成与口径：
+
+- 日志：`/etc/nginx/conf.d/think-tank-logging.conf` 定义 `think_tank_combined`，优先记录 Cloudflare `CF-Connecting-IP` 真实访客 IP；443 站点写入 `/var/log/think-tank/access.log`，按天压缩保留 120 天。
+- 汇总：`/usr/local/bin/think-tank-web-stats`（源码见 `deploy/think-tank-web-stats.py`）每 5 分钟读取最近 90 天日志，按北京时间生成 `/var/www/think-tank-stats/index.html`。
+- 页面：今日/昨日浏览与访客、近 7/30 日汇总、14 天趋势、30 天每日明细、热门页面（保留 `?tab` / `?tool`）、来源、设备、浏览器。
+- 过滤：只算 `yieldglide.com` / `www.yieldglide.com` 的 GET 200 页面；排除 API、静态资源、Next.js RSC/预取、错误响应、爬虫、脚本、直接 IP Host、隐藏文件扫描和非白名单查询参数。
+- 去重：访客按 IP + 浏览器类型 + 设备类型按日去重；页面不展示原始 IP，适合作为趋势与日常运营监控口径。
+- 权限：`/__stats/` 由 Nginx 使用 `/etc/nginx/think-tank-stats.htpasswd` 保护，`no-store` 且 `noindex`；明文凭据文件仅 root 可读。
+- 刷新：`/etc/cron.d/think-tank-stats` 每 5 分钟执行一次；`logrotate` 配置在 `/etc/logrotate.d/think-tank-stats`。
+- 上线边界：2026-12-17 17:48 起的新日志包含真实访客 IP；旧日志仅含 Cloudflare 边缘 IP，不纳入统计。
+
+日常排查：
+
+```bash
+sudo /usr/local/bin/think-tank-web-stats
+sudo tail -n 20 /var/log/think-tank/stats.log
+sudo tail -n 20 /var/log/think-tank/access.log
+sudo nginx -t
+```
+
+Nginx 站点配置中的 `/__stats/` 区块与 `access_log` 已按上述路径设置；如重新部署到新服务器，可从 `deploy/` 复制日志格式、统计脚本、轮转和 cron 文件，并为 `/__stats/` 生成 `.htpasswd`。

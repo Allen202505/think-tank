@@ -4,8 +4,11 @@
 import { buildExplainPrompt } from '../../../lib/prompts.js';
 import { getClientIp, rateLimit, limitResponse, guardFreeDaily, quotaResponse } from '../../../lib/rateLimit';
 import { resolveAiConfig } from '../../../lib/llm.js';
+import { isComplianceModeEnabled } from '../../../lib/complianceMode';
+import { COMPLIANCE_AI_RULES } from '../../../lib/compliancePolicy.mjs';
 
 export async function POST(request) {
+  const complianceMode = isComplianceModeEnabled();
 
   const _rl = rateLimit('explain:' + getClientIp(request), { limit: 60, windowMs: 60000 });
   if (!_rl.ok) return limitResponse(_rl.retryAfter);
@@ -41,7 +44,10 @@ export async function POST(request) {
                 model: aiCfg.model,
                 max_tokens: 1500,
                 stream: true,
-                messages: [{ role: 'user', content: buildExplainPrompt(speech, master) }],
+                messages: [
+                  ...(complianceMode ? [{ role: 'system', content: COMPLIANCE_AI_RULES }] : []),
+                  { role: 'user', content: buildExplainPrompt(speech, master, complianceMode) },
+                ],
               }),
               signal: ctrl.signal,
             });

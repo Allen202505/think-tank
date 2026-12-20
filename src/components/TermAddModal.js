@@ -8,6 +8,7 @@ import { loadTerms, saveTerms, notifyTermsChanged, pushTermsCloud } from '../lib
 import { useAuth } from '../lib/authProvider';
 import { supabaseEnabled } from '../lib/supabaseClient';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
+import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { NAVAL } from '../lib/navalPrompts';
 import AskDrawer from './AskDrawer';
 
@@ -85,10 +86,10 @@ export default function TermAddModal() {
       askContext,
       ...(conversation || []).map((message) => `${message.role === 'user' ? '我问' : NAVAL.name}：${String(message.text || '').slice(0, 200)}`),
     ].filter(Boolean).join('\n');
-    const res = await fetch('/api/naval/ask', {
+    const res = await membershipFetch('/api/naval/ask', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: question, context: context || undefined, aiConfig: getAiConfig() }),
+      body: JSON.stringify({ query: question, context: context || undefined, chargeKey: newChargeKey('naval-ask'), aiConfig: getAiConfig() }),
     });
     const data = await res.json();
     if (!res.ok || data.error) throw new Error(data.error || '回复失败，请重试');

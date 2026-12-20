@@ -80,7 +80,7 @@ function buildUrl(baseUrl) {
  * @param {object[]} messages
  * @param {number} maxTokens
  */
-export async function callChatCompletion(cfg, messages, maxTokens = 2000) {
+export async function callChatCompletion(cfg, messages, maxTokens = 2000, extra = {}) {
   const url = buildUrl(cfg.baseUrl);
   const apiKey = cfg.apiKey;
   if (!apiKey) throw new Error('未配置 API Key，请在设置中填写');
@@ -91,7 +91,7 @@ export async function callChatCompletion(cfg, messages, maxTokens = 2000) {
       const res = await fetch(url, {
         method: 'POST',
         headers: buildProviderHeaders(cfg),
-        body: JSON.stringify(buildProviderBody(cfg, messages, maxTokens)),
+        body: JSON.stringify(buildProviderBody(cfg, messages, maxTokens, extra)),
         signal: ctrl.signal,
       });
       if (!res.ok) {

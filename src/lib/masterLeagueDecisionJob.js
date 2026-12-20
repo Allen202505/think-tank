@@ -7,6 +7,7 @@ import { resolveAiConfig } from './llm.js';
 import { getAgentLedger } from './masterLeagueAgent.mjs';
 import { buildMarketLine, isWeekendDate, todayShanghai } from './masterLeagueCommentaryJob.js';
 import { fetchStockHistory, fetchStockQuote } from './marketSnapshot.mjs';
+import { getMasterLeagueInternalHeaders } from './masterLeagueInternalAuth.mjs';
 
 // 下一交易日：用上证指数日线里的下一个日期（今天之后的第一根 K 线）
 async function nextTradeDate(date) {
@@ -40,7 +41,7 @@ function performanceLine(account, ranking = []) {
 
 async function loadLeague(origin) {
   try {
-    const response = await fetch(`${origin}/api/master-league`, { cache: 'no-store' });
+    const response = await fetch(`${origin}/api/master-league`, { headers: getMasterLeagueInternalHeaders(), cache: 'no-store' });
     const payload = await response.json();
     return { accounts: payload?.data?.accounts || [], ranking: payload?.data?.ranking || [] };
   } catch {

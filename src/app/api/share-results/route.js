@@ -1,9 +1,11 @@
 import { createShareResult } from '../../../lib/shareResultsDb';
 import { getClientIp, limitResponse, rateLimit } from '../../../lib/rateLimit';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../lib/complianceMode';
 
 export const runtime = 'nodejs';
 
 export async function POST(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('分析结果分享');
   const ip = getClientIp(request);
   const limited = rateLimit(`share-results:${ip}`, { limit: 30, windowMs: 60 * 60 * 1000 });
   if (!limited.ok) return limitResponse(limited.retryAfter);

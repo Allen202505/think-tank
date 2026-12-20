@@ -6,11 +6,14 @@ import {
   Database, Gauge, Layers3, Minus, Scale, ScanSearch, ShieldAlert, Target, TrendingUp,
 } from 'lucide-react';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
+import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { readApiResponse } from '../lib/apiResponse.mjs';
 import Dice3D from './Dice3D';
 import ModuleHero from './ModuleHero';
+import RewardButton from './RewardButton';
 import { CYCLE_STAGES, stageIndex } from '../lib/industryCycleMeta';
 import { marketAwareTtlMs, readJsonCache, writeJsonCache } from '../lib/browserCache.mjs';
+import { useComplianceMode } from './ComplianceModeProvider';
 import styles from './IndustryCycleAnalysis.module.css';
 
 const LS_KEY = 'thinktank_industry_cycle_state_v1';
@@ -287,7 +290,7 @@ function PositionCard({ row, index }) {
   );
 }
 
-function EmptyState() {
+function EmptyState({ complianceMode = false }) {
   return (
     <div className={styles.emptyGrid}>
       <div className={styles.emptyCard}>
@@ -303,13 +306,14 @@ function EmptyState() {
       <div className={styles.emptyCard}>
         <Layers3 size={22} />
         <strong>三重验证</strong>
-        <p>行业周期、公司盈利周期、股票预期分别判断，重点寻找三者错位形成的机会。</p>
+        <p>{complianceMode ? '分别查看行业周期、公司经营与估值位置的数据，标注事实、推断和待核验项。' : '行业周期、公司盈利周期、股票预期分别判断，重点寻找三者错位形成的机会。'}</p>
       </div>
     </div>
   );
 }
 
 export default function IndustryCycleAnalysis() {
+  const { enabled: complianceMode } = useComplianceMode();
   const [symbol, setSymbol] = useState('');
   const [industryData, setIndustryData] = useState('');
   const [loading, setLoading] = useState(false);
@@ -409,12 +413,13 @@ export default function IndustryCycleAnalysis() {
     setError('');
     setResult(null);
     try {
-      const res = await fetch('/api/industry-cycle', {
+      const res = await membershipFetch('/api/industry-cycle', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
           symbol: symbol.trim(),
           industryData: industryData.trim(),
+          chargeKey: newChargeKey('industry-cycle'),
           aiConfig: getAiConfig(),
         }),
       });
@@ -457,9 +462,11 @@ export default function IndustryCycleAnalysis() {
     <div className={styles.page}>
       <ModuleHero
         iconId="industry-cycle"
-        kicker="CYCLE RESEARCH DESK"
+        kicker={complianceMode ? 'CYCLE DATA DESK' : 'CYCLE RESEARCH DESK'}
         title="行业周期分析"
-        description="输入一只 A 股，按「周期属性 → 传导链 → 九维仪表盘 → 周期阶段 → 公司传导 → 股票位置」做三重交叉验证。"
+        description={complianceMode
+          ? '合规数据版：查看行业周期指标、传导链、公司经营数据与数据缺口；不判断买卖、目标价或最终投资结论。'
+          : '输入一只 A 股，按「周期属性 → 传导链 → 九维仪表盘 → 周期阶段 → 公司传导 → 股票位置」做三重交叉验证。'}
       />
 
       <section className={styles.inputCard}>
@@ -502,7 +509,7 @@ export default function IndustryCycleAnalysis() {
             </div>
             <button type="button" className={styles.runBtn} onClick={run} disabled={loading || !symbol.trim()}>
               {loading ? <Dice3D size={17} spinning /> : <BarChart3 size={17} />}
-              {loading ? '分析中…' : '开始周期分析'}
+              {loading ? '分析中…' : (complianceMode ? '开始数据整理' : '开始周期分析')}
             </button>
           </div>
         </div>
@@ -525,14 +532,14 @@ export default function IndustryCycleAnalysis() {
 
       {loading ? (
         <section className={styles.loadingCard}>
-          <div className={styles.loadingPulse}><Activity size={24} /></div>
+          <div className={styles.loadingPulse}><Dice3D size={40} spinning /></div>
           <strong>{LOADING_STEPS[loadStep]}</strong>
           <p>系统正在逐项核对数据，通常需要 30–90 秒。</p>
           <div className={styles.loadingBar}><span /></div>
         </section>
       ) : null}
 
-      {!loading && !analysis && !result?.fallback ? <EmptyState /> : null}
+      {!loading && !analysis && !result?.fallback ? <EmptyState complianceMode={complianceMode} /> : null}
 
       {!loading && result?.fallback ? (
         <section className={styles.fallback}>
@@ -571,7 +578,7 @@ export default function IndustryCycleAnalysis() {
           <div className={styles.twoCols}>
             <div className={`${styles.insightCard} ${styles.opportunity}`}>
               <TrendingUp size={18} />
-              <div><label>最大机会</label><p>{analysis.summary.opportunity}</p></div>
+              <div><label>{complianceMode ? '关键变化' : '最大机会'}</label><p>{analysis.summary.opportunity}</p></div>
             </div>
             <div className={`${styles.insightCard} ${styles.risk}`}>
               <ShieldAlert size={18} />
@@ -678,13 +685,16 @@ export default function IndustryCycleAnalysis() {
             ) : <p className={styles.muted}>暂无可用的公司传导数据。</p>}
           </section>
 
+          {!complianceMode && (
           <section className={styles.section}>
             <SectionTitle icon={Target} eyebrow="STEP 06" title="股票位置：市场定价了多少？" desc="股价经常领先利润，关键是识别行业改善是否已经被估值和一致预期充分反映。" />
             <div className={styles.positionGrid}>
               {(analysis.stockPosition || []).map((row, index) => <PositionCard key={`${row.metric}-${index}`} row={row} index={index} />)}
             </div>
           </section>
+          )}
 
+          {!complianceMode && (
           <section className={styles.section}>
             <SectionTitle icon={Target} eyebrow="STEP 07" title="行业周期 × 股票周期" desc="A 区找拐点，B 区找错位，C 区看预期还能否超预期，D 区警惕周期见顶。" />
             <div className={styles.matrixSummary}>
@@ -703,6 +713,7 @@ export default function IndustryCycleAnalysis() {
             </div>
             <div className={styles.matrixRead}><Compass size={16} /> {analysis.matrix?.interpretation}</div>
           </section>
+          )}
 
           <div className={styles.finalGrid}>
             <details className={styles.listCard} open>
@@ -729,6 +740,7 @@ export default function IndustryCycleAnalysis() {
             </details>
           </div>
 
+          {!complianceMode && (
           <section className={`${styles.finalCard} ${styles[`judge_${judgement}`]} ${styles[`verdictTone_${verdictTone}`]}`}>
             <div className={styles.verdictMain}>
               <div className={styles.verdictSeal}>
@@ -755,6 +767,7 @@ export default function IndustryCycleAnalysis() {
               ))}
             </div>
           </section>
+          )}
 
           {result.dataCard ? (
             <details className={styles.dataDetails}>
@@ -794,6 +807,7 @@ export default function IndustryCycleAnalysis() {
             ) : null}
             <p className={styles.disclaimer}>本模块用于周期性研究框架展示，不构成投资建议。实时与历史数据以页面标注日期为准，缺失指标不参与评分。</p>
           </section>
+          <RewardButton />
         </div>
       ) : null}
     </div>

@@ -5,6 +5,7 @@ import { getClientIp, rateLimit, limitResponse, guardFreeDaily, quotaResponse } 
 import { generateJson } from '../../../../lib/ai';
 import { PRESET_MASTERS } from '../../../../data/masters';
 import { resolveSymbols, getQuote, getMarketOverview } from '../../chat/marketData';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../../lib/complianceMode';
 
 const MAX_SYMBOLS = 12;     // 最多评价的持仓数
 const MASTER_COUNT = 4;     // 随机邀请的大师人数
@@ -70,6 +71,7 @@ async function buildSnapshot(symbols) {
 }
 
 export async function POST(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('大师持仓点评');
   try {
     const _rl = rateLimit('pools-review:' + getClientIp(request), { limit: 20, windowMs: 60000 });
     if (!_rl.ok) return limitResponse(_rl.retryAfter);

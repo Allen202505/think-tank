@@ -24,3 +24,6 @@ deploy.log
 cron.log
 
 .deploy-commit
+
+# 本地会员/测试数据（不要提交）
+.data

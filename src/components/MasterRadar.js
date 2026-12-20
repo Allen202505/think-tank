@@ -60,6 +60,28 @@ function toCustomMaster(c) {
 
 const EXPAND_LIMIT = 240;
 
+const SOURCE_META = {
+  original: { label: '本人原帖', cls: 'original' },
+  media: { label: '媒体报道', cls: 'media' },
+  repost: { label: '二手转述', cls: 'repost' },
+};
+const ACTION_CLASS = {
+  '买入': 'buy', '加仓': 'buy', '关注': 'watch',
+  '减仓': 'sell', '卖出': 'sell',
+  '持有': 'hold', '评论': 'comment', '期权操作': 'watch', '未知': 'unknown',
+};
+function sourceMeta(post) {
+  return SOURCE_META[post?.sourceType] || { label: '原始来源', cls: 'unknown' };
+}
+function actionClass(action) {
+  return ACTION_CLASS[action] || 'unknown';
+}
+function formatInsightDate(signal) {
+  if (signal.publishedAt) return fmtFull(signal.publishedAt).slice(0, 10);
+  if (signal.date) return String(signal.date).slice(0, 10);
+  return '';
+}
+
 // 把一条内容源的结果展平成帖子（带来源标识）
 function flattenSourcePosts(sourceRes, extra) {
   return (sourceRes.posts || []).map((p) => ({
@@ -107,7 +129,7 @@ export default function MasterRadar({ active = false }) {
     setBusy(true);
     try {
       const ids = RADAR_ACCOUNTS.map((a) => a.id).join(',');
-      const q = new URLSearchParams({ master: ids, ...(force ? { refresh: '1' } : {}) });
+      const q = new URLSearchParams({ master: ids, analyze: '1', ...(force ? { refresh: '1' } : {}) });
       const res = await fetch(`/api/radar/feed?${q.toString()}`, { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const j = await res.json();
@@ -141,7 +163,7 @@ export default function MasterRadar({ active = false }) {
       const acc = builtinData[selectedBuiltin.id];
       if (!acc) return [];
       return acc.sources
-        .flatMap((s) => flattenSourcePosts(s, selectedBuiltin.sources[0] || {}))
+        .flatMap((s) => flattenSourcePosts(s, s.platform === 'deepseek' ? { nick: '', profileUrl: s.profileUrl || '' } : (selectedBuiltin.sources[0] || {})))
         .sort((a, b) => (b.publishedAt || 0) - (a.publishedAt || 0));
     }
     if (selectedCustom) {
@@ -169,6 +191,8 @@ export default function MasterRadar({ active = false }) {
     return [];
   }, [selectedBuiltin, selectedCustom, builtinData, customData, custom]);
 
+  const activeAccountData = selectedBuiltin ? builtinData[selectedBuiltin.id] : null;
+  const insights = activeAccountData?.insights || null;
   const dataReady = selectedBuiltin
     ? !!builtinData[selectedBuiltin.id]
     : selectedCustom
@@ -209,7 +233,7 @@ export default function MasterRadar({ active = false }) {
         iconId="radar"
         kicker="MASTER TRACKER · LIVE SIGNALS"
         title="跟踪大师动态"
-        description="跟踪大师在雪球、知乎的真实最新发言；抓不到原文时直接给出原始链接，也可以粘贴主页链接添加自己的跟踪来源。"
+        description="用 DeepSeek Search 发现大师最新原帖与公开报道，再用 AI 提炼可验证的投资线索；原文打不开时保留链接，也支持粘贴主页链接添加自己的跟踪来源。"
         actions={(
           <button
             type="button"
@@ -288,7 +312,7 @@ export default function MasterRadar({ active = false }) {
           <button type="button" className="rd-add" onClick={openAdd}>
             <span aria-hidden="true">＋</span> 添加跟踪来源
           </button>
-          <div className="rd-side-foot">支持雪球 / 知乎主页链接；其他网站尽量发现 RSS</div>
+          <div className="rd-side-foot">DeepSeek 搜索 + RSSHub 兜底<br />A 本人原帖 · B 权威媒体 · C 二手线索</div>
         </div>
 
         {/* ── 右侧：该大师的时间线内容区 ── */}
@@ -327,7 +351,7 @@ export default function MasterRadar({ active = false }) {
           {busy && timeline.length === 0 && (
             <div className="rd-status">
               <div className="rd-status-title">正在同步 {headerAccount?.name || ''} 的最新动态…</div>
-              <div className="rd-status-sub">从雪球 / 知乎拉取（走 RSSHub 通道）</div>
+              <div className="rd-status-sub">DeepSeek Search 检索公开信息，并提炼可验证线索</div>
             </div>
           )}
 
@@ -354,7 +378,7 @@ export default function MasterRadar({ active = false }) {
                 </a>
               ))}
               <div className="rd-linkcard-hint">
-                小提示：如果这位大师在雪球 / 微博等其他平台也发言，可在左侧「＋ 添加跟踪来源」再挂一个源，能抓到的内容会自动聚合到这里。
+                小提示：Search 找不到近 30 天线索时，可点「立即刷新」重试；也可以到左侧「＋ 添加跟踪来源」挂上其他公开主页或网页。
               </div>
             </div>
           )}
@@ -366,10 +390,74 @@ export default function MasterRadar({ active = false }) {
             </div>
           )}
 
+          {insights && (insights.summary || (insights.signals || []).length > 0) && (
+            <section className="rd-insights">
+              <div className="rd-insights-head">
+                <div>
+                  <div className="rd-insights-kicker">OPPORTUNITY RADAR · AI 提炼</div>
+                  <h3 className="rd-insights-title">近期可验证的投资线索</h3>
+                </div>
+                <div className="rd-insights-meta">
+                  {insights.generatedAt ? `生成于 ${fmtFull(insights.generatedAt).slice(5, 16)}` : '基于公开资料'}
+                </div>
+              </div>
+              {insights.summary && <p className="rd-insights-summary">{insights.summary}</p>}
+              {(insights.signals || []).length > 0 && (
+                <div className="rd-insight-grid">
+                  {(insights.signals || []).map((signal, i) => (
+                    <article className="rd-insight" key={`${signal.sourceUrl || 'signal'}-${i}`}>
+                      <div className="rd-insight-top">
+                        <span className={`rd-action rd-action-${actionClass(signal.action)}`}>{signal.action || '未知'}</span>
+                        <span className={`rd-evidence rd-evidence-${signal.evidenceLevel || 'C'}`}>
+                          {signal.evidenceLevel || 'C'} 级 · {sourceMeta(signal).label}
+                        </span>
+                        <span className="rd-insight-date">{formatInsightDate(signal)}</span>
+                      </div>
+                      <h4 className="rd-insight-headline">{signal.headline}</h4>
+                      <p className="rd-insight-summary">{signal.summary}</p>
+                      {((signal.companies || []).length > 0 || (signal.tickers || []).length > 0) && (
+                        <div className="rd-tags">
+                          {(signal.companies || []).map((name) => <span className="rd-tag" key={`c-${name}`}>{name}</span>)}
+                          {(signal.tickers || []).map((ticker) => <span className="rd-tag rd-tag-code" key={`t-${ticker}`}>{ticker}</span>)}
+                        </div>
+                      )}
+                      {signal.quote && <blockquote className="rd-quote">“{signal.quote}”</blockquote>}
+                      {signal.opportunity && (
+                        <div className="rd-opportunity">
+                          <div className="rd-opp-row"><b>机会逻辑</b><span>{signal.opportunity.thesis}</span></div>
+                          {signal.opportunity.catalyst && <div className="rd-opp-row"><b>催化剂</b><span>{signal.opportunity.catalyst}</span></div>}
+                          {(signal.opportunity.risks || []).length > 0 && (
+                            <div className="rd-opp-row"><b>主要风险</b><span>{signal.opportunity.risks.join('；')}</span></div>
+                          )}
+                          <div className="rd-opp-meta">
+                            周期 {signal.opportunity.horizon || '未知'} · 置信度 {signal.opportunity.confidence || '低'} · 不构成投资建议
+                          </div>
+                        </div>
+                      )}
+                      <div className="rd-insight-foot">
+                        <span className="rd-insight-source" title={signal.sourceTitle}>{signal.sourceTitle || '查看依据'}</span>
+                        {signal.sourceUrl && <a className="rd-link" href={signal.sourceUrl} target="_blank" rel="noopener noreferrer">查看依据 ↗</a>}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+              <div className="rd-insights-note">AI 只做公开信息归因与线索整理；请以原文为准，不构成投资建议。</div>
+            </section>
+          )}
+
+          {insights && insights.ok === false && (
+            <div className="rd-note rd-note-warn">
+              <div className="rd-note-row">
+                <span>AI 机会提炼暂不可用：{insights.error || '请稍后重试'}</span>
+              </div>
+            </div>
+          )}
+
           <div className="rd-feed">
             {timeline.map((p) => {
               const accMaster = headerAccount ? (selectedBuiltin ? toMaster(selectedBuiltin) : toCustomMaster(selectedCustom)) : null;
-              const isLong = p.text.length > EXPAND_LIMIT;
+              const isLong = (p.text || '').length > EXPAND_LIMIT;
               const uid = `${sel}:${p.url}`;
               const isOpen = !!expanded[uid];
               return (
@@ -381,12 +469,18 @@ export default function MasterRadar({ active = false }) {
                         {headerAccount?.name}
                         <span className="rd-card-nick">{p.srcNick ? `${p.srcLabel} @${p.srcNick}` : p.srcLabel}</span>
                       </div>
-                      <div className="rd-card-time">{p.srcLabel} · {timeAgo(p.publishedAt)}</div>
+                      <div className="rd-card-time">
+                        <span className={`rd-src-badge rd-src-${sourceMeta(p).cls}`}>{sourceMeta(p).label}</span>
+                        {p.srcLabel} · {p.siteName || p.srcLabel} · {timeAgo(p.publishedAt)}
+                      </div>
                     </div>
                     <a className="rd-ext" href={p.url} target="_blank" rel="noopener noreferrer" title="打开原文" aria-label="打开原文">↗</a>
                   </header>
 
-                  <p className={`rd-text${isLong && !isOpen ? ' clamp' : ''}`}>{p.text}</p>
+                  {p.title && <h3 className="rd-card-title">{p.title}</h3>}
+                  {p.text && p.text.trim() !== (p.title || '').trim() && (
+                    <p className={`rd-text${isLong && !isOpen ? ' clamp' : ''}`}>{p.text}</p>
+                  )}
                   {isLong && (
                     <button type="button" className="rd-more" onClick={() => toggleExpand(uid)}>
                       {isOpen ? '收起' : '展开全文'}
@@ -460,7 +554,7 @@ function AddSourceModal({ onClose, onAdd }) {
           </label>
           {err && <div className="rd-form-err">{err}</div>}
           <p className="rd-form-hint">
-            支持雪球 xueqiu.com/u/… 、知乎 zhihu.com/people/… 主页；其他网站会尝试自动发现 RSS 订阅；都没有则先给原始链接。
+            支持雪球 xueqiu.com/u/… 、知乎 zhihu.com/people/… 主页；其他网站会先尝试 RSS，再用 DeepSeek Fetch 提取正文；仍失败则保留原始链接。
           </p>
           <div className="rd-modal-foot">
             <button type="button" className="rd-btn rd-btn-ghost" onClick={onClose}>取消</button>

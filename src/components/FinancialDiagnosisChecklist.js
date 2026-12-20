@@ -1,5 +1,7 @@
 'use client';
 
+import { useComplianceMode } from './ComplianceModeProvider';
+
 const STATUS_META = {
   normal: { icon: '🟢', label: '暂未发现明显异常', cls: 'normal' },
   watch: { icon: '🟡', label: '重点核查', cls: 'watch' },
@@ -181,6 +183,7 @@ function EmptyChecklist() {
 }
 
 export default function FinancialDiagnosisChecklist({ diagnosis, dataCard, onAsk, readOnly = false }) {
+  const { enabled: complianceMode } = useComplianceMode();
   if (!diagnosis) return <EmptyChecklist />;
 
   const rows = Array.isArray(diagnosis.rows) ? diagnosis.rows.slice(0, 10) : [];
@@ -326,7 +329,7 @@ export default function FinancialDiagnosisChecklist({ diagnosis, dataCard, onAsk
                         <NextCheck row={row} />
                         {!readOnly ? (
                           <button type="button" className="mg-forensic-row-ask" onClick={() => onAsk && onAsk(rowAskPrompt(row))}>
-                            让芒格继续查 <span aria-hidden="true">›</span>
+                            {complianceMode ? '继续核对' : '让芒格继续查'} <span aria-hidden="true">›</span>
                           </button>
                         ) : null}
                       </td>
@@ -368,7 +371,7 @@ export default function FinancialDiagnosisChecklist({ diagnosis, dataCard, onAsk
                   </div>
                   {!readOnly ? (
                     <button type="button" className="mg-forensic-row-ask" onClick={() => onAsk && onAsk(rowAskPrompt(row))}>
-                      让芒格继续查 <span aria-hidden="true">›</span>
+                      {complianceMode ? '继续核对' : '让芒格继续查'} <span aria-hidden="true">›</span>
                     </button>
                   ) : null}
                 </article>
@@ -400,7 +403,7 @@ export default function FinancialDiagnosisChecklist({ diagnosis, dataCard, onAsk
                 {question}
               </div>
             ) : (
-              <button key={`${question}-${index}`} type="button" onClick={() => onAsk && onAsk(question)} title="举手提问芒格">
+              <button key={`${question}-${index}`} type="button" onClick={() => onAsk && onAsk(question)} title={complianceMode ? '继续询问财报事实' : '举手提问芒格'}>
                 <span>{String(index + 1).padStart(2, '0')}</span>
                 {question}
               </button>

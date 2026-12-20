@@ -7,6 +7,7 @@ import { snapColorToPalette } from '../../../data/masters';
 import { RECIPES } from '../../../data/recipes';
 import { resolveAiConfig, buildProviderHeaders, buildProviderBody, resolveLlmUrl } from '../../../lib/llm.js';
 import { fetchPublicText } from '../../../lib/safeRemoteFetch.mjs';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../lib/complianceMode';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
 
 function slugify(s) {
@@ -163,6 +164,7 @@ async function callDeepSeek(messages, maxTokens = 1500, temperature = 0.7, cfg =
 }
 
 export async function POST(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('虚拟大师画像生成');
 
   const _rl = rateLimit('virtual-master:' + getClientIp(request), { limit: 30, windowMs: 60000 });
   if (!_rl.ok) return limitResponse(_rl.retryAfter);

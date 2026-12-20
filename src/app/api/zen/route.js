@@ -8,6 +8,8 @@ import { masterProfileLine } from '../../../lib/prompts';
 import { resolveSymbols, getQuote, getMarketOverview } from '../chat/marketData.js';
 import { getKline } from '../chat/uziSkills.js';
 import { buildChanContextLines } from './chanContext.js';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../lib/complianceMode';
+import { FEATURE_KEYS, canAccessFeatureForRequest, featureBlockedResponse } from '../../../lib/featureAccess.js';
 
 // 「缠中说禅」大师画像（缠论禅师；能力域复用 chan_czsc）
 const ZEN_MASTER = {
@@ -143,9 +145,11 @@ function unwrapNested(parsed) {
 }
 
 export async function POST(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('缠中说禅短线分析');
   try {
   const _rl = rateLimit('zen:' + getClientIp(request), { limit: 30, windowMs: 60000 });
   if (!_rl.ok) return limitResponse(_rl.retryAfter);
+  if (!(await canAccessFeatureForRequest(request, FEATURE_KEYS.ZEN_SHORT))) return featureBlockedResponse('缠中说禅看短线');
 
     const body = await request.json();
     const _gq = guardFreeDaily(request, body.aiConfig, { limit: 40 });

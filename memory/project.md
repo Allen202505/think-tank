@@ -11,7 +11,7 @@
 - **语言**: React 18
 - **部署**: 腾讯云 Lighthouse（中国香港，Docker + 服务器自动拉取）
 - **小程序**: 微信原生小程序「大师吵股」+ 自有 Next.js 服务器直连（2026-11-24 扩展六种研究工具，AppID 复用 FITRY 主体）
-- **AI**: DeepSeek（.env.local 存 key，不入库）；每位未配置 Key 的访客默认 2 次免费体验，用尽后引导配置自己的 API Key；「跟踪大师动态」使用 DeepSeek Search / Fetch + JSON mode
+- **AI**: DeepSeek（.env.local 存 key，不入库）；完整版（会员关闭）保留每位访客 2 次免费体验 + BYOK；合规会员模式改为登录赠送 100 积分 + 服务端按功能扣点；「跟踪大师动态」使用 DeepSeek Search / Fetch + JSON mode
 - **行情数据源**: 东财 → 腾讯证券 → 新浪（A 股实时行情与日 K 多级兜底）
 
 ## 能力模块（左侧纵向 Tab）
@@ -23,7 +23,7 @@
 6. **行业周期分析**：定位行业周期、公司周期与股票位置
 7. **上证指数脱水（2026-11-20）**：一级入口位于「行业周期分析」与「功能箱」之间；可自由组合行业与个股剔除，展示官方/当前方案两卡、指数对比走势、全 A 股涨跌家数大盘和实际剔除清单，并新增全 A 股涨跌家数大盘
 8. **功能箱**：统一收纳鱼大基础面研究、芒格财报、缠中说禅、纳瓦尔知识学堂、选股策略大赏、供应链瓶颈分析，内部按紧凑 Tab 胶囊切换；鱼大基础面研究位于第一个 Tab、为默认入口，并提供按股票归档的本地历史分析。选股策略大赏归档 18 条方法型策略并支持公开链接提取；供应链瓶颈分析接入 Serenity 卡脖子六步框架并自动回填板块与候选行情
-9. **分享入口已下线（2026-10-13）**：侧栏「分享给好友」「入群反馈问题建议」、结果区「分享链接」「分享海报」全部移除；历史已生成的 `/share/<id>` 只读快照仍可访问，但平台不再提供任何生成分享链接的入口
+9. **分享入口已下线（2026-10-13）**：侧栏「分享给好友」、结果区「分享链接」「分享海报」全部移除；历史已生成的 `/share/<id>` 只读快照仍可访问，但平台不再提供任何生成分享链接的入口。桌面侧栏原微信联系位置于 2026-12-20 单独恢复为「问题反馈」，仅用于打开个人微信二维码弹层反馈问题或建议，不恢复分享能力
 10. **微信小程序「大师吵股」**：首页与统一研究工作台提供新闻分析、行业周期、上证指数脱水、基本面研究、供应链瓶颈、芒格读财报六种公开研究工具，并保留财经圆桌与公开资讯学习卡片；不提供交易指令、目标价、收益预测、交易开户或支付
 
 ### 线上链路稳定性（2026-09-30）
@@ -40,7 +40,7 @@
 - 六种研究工具：新闻分析、行业周期分析、上证指数脱水、基本面研究、供应链瓶颈分析、芒格教你读财报。
 - 数据链路：小程序 `wx.login()` → `yieldglide.com/api/mini/session` 换取短期 Bearer Token → `/api/mini/*` 直连 → 公开数据源和/或 AI 模型；不使用微信云开发。
 - 安全边界：不提供买卖、持仓、目标价、收益预测、交易、开户或支付；输入和输出均做检查。
-- 合规状态：FITRY 企业认证和备案已完成；`Fitry → 大师吵股` 名称审核中；主营类目为「资讯 > 信息资讯」；`https://yieldglide.com` 已配置为 `request` 合法域名；介绍、头像和隐私说明已更新；`1.6.2` 已提交审核（2026-11-24 22:33:28）。
+- 合规状态：FITRY 企业认证和备案已完成；`Fitry → 大师吵股` 名称申请因涉金融行业被拒；主营类目为「资讯 > 信息资讯」；`https://yieldglide.com` 已配置为 `request` 合法域名；介绍、头像和隐私说明已更新；`1.7.0` 已提交审核（2026-11-25 22:17:34）。
 - 服务器配置：`MINI_APPID=wxefc4526e6d1c6416`；`MINI_APPSECRET` 与 `MINI_PROXY_SECRET` 仅保存在部署环境。
 
 ### 芒格教你读财报（A 股财报侦查 v1）
@@ -87,6 +87,7 @@
 - 部署：腾讯云香港 Lighthouse 运行 Docker Compose；push 到 `main` 后由服务器定时检查更新并自动拉取、构建、重启。`DEEPSEEK_API_KEY`、`DEEPSEEK_SEARCH_API_KEY`（可选）、Supabase 等必要环境变量保存在服务器 `/opt/think-tank/.env.production`，不进入仓库
 - 结果分享链接入口已于 2026-10-13 下线：`supabase/share_results.sql` 与 `SUPABASE_SERVICE_ROLE_KEY` 现仅影响历史快照的读取，不再有新写入入口
 - 小程序：生产服务器配置 `MINI_APPID`、`MINI_APPSECRET`、`MINI_PROXY_SECRET` 与 `MINI_DAILY_FREE_LIMIT`；FITRY AppID 为 `wxefc4526e6d1c6416`，小程序直连 `https://yieldglide.com`，不使用微信云开发。六种研究工具的架构、合规边界与发布待办详见 `memory/miniprogram.md` 和 `miniprogram/README.md`
+- 网站访问统计：腾讯云 Nginx 使用 Cloudflare 真实访客 IP 记录页面访问，每 5 分钟生成内部仪表盘 `https://yieldglide.com/__stats/`（Basic Auth；凭据仅存服务器 `/root/.think-tank-stats-credentials`）；日志保留 120 天，可看每日浏览、访客、热门页面、来源、设备和浏览器
 - 本地开发：npm run dev（默认 3000，本机常用 3210）
 
 ## 迭代维护要求
@@ -108,4 +109,68 @@
 - 首发节奏：30 天排期，每篇只承接一个主功能；正文前 70% 提供独立价值，结尾再软转化。
 - 主要承接功能：大师PK、巴菲特的早餐、芒格读财报、行业周期分析、大师的选股池、大师实盘联赛和功能箱（含选股策略大赏与供应链瓶颈分析）。
 - 合规规则：不荐股、不承诺收益、不给出目标价或确定性买卖指令；AI 大师统一标明为公开方法模拟，不代表本人发言。
-- 数据追踪：外部链接统一带 `utm_source=zhihu&utm_medium=article&utm_campaign=<topic_id>`，按 24/72 小时观察阅读、收藏、评论和站内访问。
+- 数据追踪：外部链接统一带 `utm_source=zhihu&utm_medium=article&utm_campaign=<topic_id>`，按 24/72 小时观察阅读、收藏、评论和站内访问；站内每日访问统一查看 `https://yieldglide.com/__stats/`（Basic Auth）。
+
+### 合规预览模式（2026-12-17）
+
+- 服务端开关：`COMPLIANCE_MODE=0` 为完整版，`COMPLIANCE_MODE=1` 为合规预览版；线上与当前 `.env.local` 默认都设为 `0`（完整版）；需要测试合规版时临时用环境变量覆盖启动（例如 `COMPLIANCE_MODE=1 npx next start -p 3211`）。
+- 合规版导航（保持原名称，不展示“研究版/数据版”后缀）：大师PK、我的自选股、巴菲特的早餐、行业周期分析、上证指数脱水、功能箱（基础面研究、芒格教你读财报、纳瓦尔知识学堂、供应链瓶颈分析）。
+- 仅前端隐藏：大师实盘联赛、缠中说禅、选股策略大赏、跟踪大师动态；完整版源码保留，关闭开关恢复。隐藏模块对应旧接口在合规模式仍返回 403。
+- 大师PK：恢复原交互（左侧 75 位大师选择、主持人开场、各位大师轮流发言、主持人散场、智囊团研究纪要、追问、举手提问、小白解释）；合规模式只把提示词和输出字段改为事实/方法/风险/待验证问题，不输出看多/看空票数、买卖判断、目标价、仓位或收益预测。用户直接问“能不能买/目标价/仓位/推荐股票”时，页面和接口均返回明确拒绝提示。
+- 巴菲特的早餐：恢复原新闻列表、圆桌嘉宾和逐步展开流程，保留快速/深度切换；合规模式替换为 8 个研究步骤（相关性、事件核实、证据筛查、传导、影响穿透、关键验证、风险与反证、待验证清单）加研究纪要，不输出受益股、机会候选、操作建议或买卖区间。
+- 基础面研究：保留原 `CrocodileFundamental` 组件的多视角协作、本地历史、真实数据图表、追问与举手提问；合规模式改名为「基础面研究」，移除鱼大/寒武纪的鳄鱼人设、选股 10 条评分、综合评分、买入价/重仓价/卖出价、盈利空间，改为事实型研究报告 + 研究纪要（摘要、核心矛盾、主要风险、下一步核验）。
+- 供应链瓶颈分析：保留原 `SupplyChainBottleneck` 组件的输入、示例、市场范围、六步框架、加载态、结构地图、关键环节、反证、核验节点与数据缺口；合规模式不列具体上市公司、不做真瓶颈/排除结论、不展示候选四维信号卡和资金拥挤度，也不输出买卖建议或组合约束。
+- 其他合规模块：行业周期分析使用数据型提示词并隐藏股票位置、周期矩阵和最终判断；芒格教你读财报与纳瓦尔知识学堂使用中性身份和事实讲解；我的自选股只展示用户导入的自选股与公开行情统计。
+- 响应式体验（2026-12-19）：移动端合规提示条使用短文案（约 70px 高）；大师PK 主区在移动端使用 `app-main-chat` 自适应剩余视口，提问卡固定在底栏上方；其他模块保持页面自然滚动；390×844 下无横向溢出。
+- 服务端边界：`/api/chat`、`/api/breakfast`、`/api/fundamental`、`/api/stock-choke`、`/api/explain`、`/api/context`、`/api/match-masters`、`/api/industry-cycle`、`/api/munger`、`/api/naval/ask|daily` 在合规模式走研究化分支并做输入/输出过滤；`/api/zen`、`/api/strategy-extract`、`/api/master-league*`、`/api/pools/review|suggest|ratings`、`/api/virtual-master`、`/api/share-results` 仍返回 403；联赛 cron 返回 skipped；雷达分析关闭。
+- 备用接口：`/api/compliance/roundtable`、`/api/compliance/news-research`、`/api/compliance/fundamental`、`/api/compliance/supply-chain` 仍保留，但当前主页面不再使用它们；`/api/compliance/status` 可用于查看开关状态。历史 `/share/<id>` 在合规模式暂不展示。
+- 微信小程序保持独立投教边界，不随 Web 开关自动切换。
+
+### 会员、积分与支付（2026-12-19）
+
+- 方案：积分作为站内研究额度的计量单位，不单独售卖；新用户 100 积分（约 10 次标准体验）；年度会员 98 元/年含 1,200 研究积分（约 100 积分/月，续费顺延 365 天）；邀请人 30 积分 + 好友 10 积分（好友完成首次研究后到账）。
+- 积分定价：大师PK 8（一轮共享 chargeKey 只扣一次）、大师PK 追问 4、举手提问 2；早餐快速 10 / 深度 25 / 追问 3；基础面研究 10 / 追问 2；供应链 8；行业周期 6；芒格财报 12（长文本 20）/ 追问 3；纳瓦尔问答 3（每日首次免费）；自选股智能导入 3；指数脱水、自选股行情、每日知识点免费。
+- 会员权益：全部研究模块、1,200 研究积分、会员使用自己的 API Key 时研究不扣平台积分（非会员 BYOK 仍扣积分，防止绕过）、会员标识与有效期管理；年度续费从当前到期日顺延 365 天。
+- 前端：`MembershipProvider` + `MembershipModal` + `MembershipEntry`；桌面左侧底部与移动端顶部均有「★ 会员/积分」入口；弹窗四栏为「会员权益 / 开通续费 / 邀请好友 / 积分明细」。弹窗打开时锁定 html/body 滚动（滚动只在弹窗面板内），默认展示一张年度会员卡 + 四条权益 + 折叠的功能积分表；未登录不显示登录框，点击「登录并下单」后才出现登录/测试账号引导，登录后自动继续下单；余额不足 402 自动打开开通页。
+- 后端：`src/lib/membershipPlans.mjs`（价格与积分唯一配置源）、`membershipStore.js`（测试模式本地 JSON `.data/membership-store.json`，生产 Supabase service_role）、`membershipServer.js`（身份识别、扣点/退款、邀请、订单与回调编排）、`paymentProviders.js`（微信支付 v3 Native 签名/下单/验签/AES-GCM 解密；支付宝当面付预下单/RSA2 验签）。
+- 计费包装：`withMembershipRoute` 包裹 `/api/chat`、`/api/breakfast`、`/api/fundamental`、`/api/stock-choke`、`/api/industry-cycle`、`/api/munger`、`/api/naval/ask`、`/api/pools/extract`；请求前校验登录/扣点，失败 4xx/5xx 自动退款，同一 `chargeKey` 幂等，成功响应追加 `points` 余额/扣费信息。旧 `/api/compliance/*` 研究接口在会员启用时返回 410，防止绕过积分。
+- 支付接口：`GET /api/membership/status`、`POST /api/membership/orders`、`GET /api/membership/orders/[id]`、`POST /api/membership/orders/[id]/mock-pay`（仅测试模式）、`POST /api/membership/pay/wechat/notify`、`POST /api/membership/pay/alipay/notify`、`GET|POST /api/membership/invite`。
+- 数据库：`supabase/membership.sql` 创建 `membership_accounts`、`membership_orders`、`membership_point_ledger`、`membership_referrals`、RLS 与原子 RPC（ensure_account / consume_points / refund_points / complete_order / complete_referral）及新用户自动开户触发器。
+- 测试模式：`MEMBERSHIP_TEST_MODE=1` + `MEMBERSHIP_STORE=local`，点击下单后可在引导框中输入测试账号（如 `tester-a`），微信/支付宝按钮展示模拟二维码，点击「模拟支付成功」完成开通；不会真实扣款。生产需 `MEMBERSHIP_TEST_MODE=0`、`MEMBERSHIP_STORE=supabase`、配置微信/支付宝商户参数和 HTTPS 回调地址。未登录用户保留 2 次免费 AI 体验 + BYOK，不强制登录；登录用户才走积分扣减。
+- 合规边界：会员/积分仅作为研究工具额度与效率权益，不称“荐股会员/投资顾问”；正式收费前的用户协议、退款、发票/税务和真实人物模拟仍需律师/财务确认。
+
+### 纯赞助（2026-12-19；2026-12-20 切为个人收款码静态模式）
+
+- 定位：面向网站服务器、域名、数据接口和日常运营维护的纯自愿赞助，**不是会员/积分购买，不提供会员、积分、专属内容或投资回报**。
+- 入口：桌面端 `SponsorWidget variant="sidebar"` 位于左侧栏底部、问题反馈入口上方；移动端保留左下角导航上方悬浮按钮，旧桌面悬浮按钮隐藏。
+- 当前交互：点击左下角入口或各结果底部「♥ 打赏支持」打开同一个弹窗，展示网站运营维护说明、对用户支持的感谢和“不提供会员/积分/专属内容/投资回报”声明；可切换微信支付/支付宝，直接显示站长提供的个人经营收款码；参考金额 10 / 30 / 50 / 100 元，用户扫码后在付款页手动输入金额，页面不提供自动到账状态。打赏条仅在结果输出/逐字打字完成后显示。
+- 收款码资源：微信 `public/sponsor-wechat.jpg`、支付宝 `public/sponsor-alipay.jpg`；图片由用户提供并裁成二维码主体，替换文件即可更新。
+- 说明文案：赞助用于服务器、域名、数据接口和日常运营维护，帮助覆盖持续运行成本，把内容与工具体验做得更好；感谢每一位使用、反馈和建议我们的用户。
+- 数据边界：静态收款码模式不调用后端订单接口，不产生会员、积分或积分流水；赞助订单表与动态支付接口仅作为未来申请商户号后的预留能力保留。
+- 预留动态接口：`/api/sponsor/orders`、`/api/sponsor/orders/[id]`、`/api/sponsor/orders/[id]/mock-pay`、`/api/sponsor/pay/wechat/notify`、`/api/sponsor/pay/alipay/notify` 与 `supabase/sponsor.sql` 暂未接入当前前端。
+- 新用户免费口径（未变）：未登录保留 2 次免费 AI 功能体验；登录/测试账号新用户获 100 研究积分，约等于 10 次标准功能体验（不同功能按 3–25 分扣减，深度/长文本次数更少）。
+- 合规与经营提示：赞助文案不出现荐股、收益承诺或会员/积分对价；个人收款码需遵守微信支付/支付宝平台规则，退款、发票、税务和用户协议需上线前确认。
+
+### 微信联系入口与后端合规开关（2026-12-20）
+
+- 桌面侧栏底部原「会员中心」位置改为「问题反馈」（位于赞助本站下方）：微信图标 + 「问题反馈 / 扫码反馈问题或建议」两行文案（副文案 9.5px 防截断），点击后通过 Portal 打开个人微信二维码弹层（默认 `public/my-qr.jpg`，可用 `NEXT_PUBLIC_QR_CODE_URL` 覆盖），支持关闭按钮、点击空白处、`Esc` 和「新窗口打开」。
+- 该弹层使用 `createPortal` 挂到 `document.body`，避免被侧栏 sticky/overflow 堆叠上下文遮挡；移动端侧栏隐藏时不显示，底部导航和赞助入口不受影响。
+- 合规开关沿用既有服务端 `COMPLIANCE_MODE`：`0` 完整版（线上默认维持原状）、`1` 合规预览版；前端无切换入口，只由 `.env.production` 或后端环境变量控制，改后重启/重建容器即可生效。
+- 合规总开关补充单测：未设置或 `0/off` 为完整版，`1/on` 为合规版；同一构建可直接以不同环境变量启动两种模式。
+- 赞助二维码说明：当前前端使用站长提供的个人经营收款码静态图（微信/支付宝），用户手动输入金额，不自动确认到账；微信 Native / 支付宝当面付动态订单接口保留为未来商户模式预留，当前不调用。
+
+### 体验优化：骰子加载、选股池白名单与结果打赏（2026-12-20）
+
+- 功能箱切换 Tab 的 Next 动态模块 loading 占位由纯文字改为 `Dice3D` 摇骰子；MungerFinance、缠中说禅、纳瓦尔、供应链、行业周期等模块分析 loading 也统一使用 Dice3D，避免出现「更新模块 / 正在加载模块」文字动效不统一。
+- 选股池白名单：`masterPools.js` 不再包含四档价位，`masterPoolLevels.server.mjs` 仅服务端读取；`/api/pools` 根据 Supabase 登录态邮箱与 `featureAccessPolicy` 判定，仅向白名单用户返回 `result.levels`（入场、重仓、第一次止盈、第二次止盈），非白名单/未登录响应不含该字段。
+- 白名单配置：后端默认 `zhh0551@gmail.com`；支持 `FEATURE_WHITELIST_POOL_LEVELS` 服务端环境变量和 Supabase `feature_access_whitelist` 表（`supabase/feature_access.sql`）。前端无配置界面，白名单与价位数据不进入客户端 bundle。
+- 选股池前端：`StockPools` 请求 `/api/pools` 时携带 `poolId` 与 Supabase Bearer；仅在接口返回 `levels` 时展示四档价位列/详情；寒武纪鱼池不走本地行情缓存，登录/退出时重新拉取，避免价位跨账号泄露。
+- 打赏：新增 `SponsorProvider` 上下文、`RewardButton` 组件，结果底部统一**居中**展示：上方「♥ 打赏支持」按钮，下方「如果这个结果对你有帮助」提示文案；复用同一个 `SponsorModal`（`mode='reward'` 时标题为「打赏支持本站」）。覆盖大师PK、早餐、基础面、芒格财报、缠中说禅、纳瓦尔、供应链、行业周期、选股池结果、指数脱水、策略提取等结果区域。
+- 赞助入口：桌面端已从右侧浮窗改为左侧栏底部卡片，位于问题反馈入口上方；移动端左下角保留悬浮按钮。
+
+### 缠中说禅与大师实盘联赛白名单（2026-12-20）
+
+- 白名单功能扩展：`feature_access_whitelist` 新增 `zen_short`（缠中说禅 · 看短线）与 `master_league`（大师实盘联赛）两个 `feature_key`，默认白名单均为 `zhh0551@gmail.com`；同时支持 `FEATURE_WHITELIST_ZEN_SHORT`、`FEATURE_WHITELIST_MASTER_LEAGUE` 环境变量和 Supabase 白名单表。
+- 前端可见性：新增 `FeatureAccessProvider` 和只返回布尔值的 `GET /api/features/access`；侧栏、移动端底栏、功能大厅隐藏大师联赛，功能箱隐藏缠中说禅 Tab；未授权用户用 `?tab=master-league` / `?tab=toolbox&tool=zen` 深链也会回退到安全页面，登录/退出时自动收回或恢复。
+- 服务端保护：`/api/zen`、`/api/master-league`（GET）、`/api/master-league/commentary`（GET）、`/api/master-league/tools` 均校验 `FEATURE_KEYS`，未授权返回 `403 FEATURE_NOT_AVAILABLE`；合规模式继续优先拦截。大师联赛内部 cron/任务通过 `x-master-league-internal` 头（生产为 `CRON_SECRET`，本地为 `local`）拉取数据，浏览器不会持有。
+- 客户端请求：`MasterLeague` 与 `ZenShortTerm` 调用受限 API 时通过 `membershipAuthHeaders()` 附带 Supabase 登录态。白名单邮箱仍只存在于服务端/数据库/环境变量，不进入前端 bundle。

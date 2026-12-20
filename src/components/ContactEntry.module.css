@@ -1,0 +1,109 @@
+/* 侧栏底部「问题反馈」入口 + 个人微信二维码弹层（复用站点暖金/墨色变量） */
+.entry {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 12px;
+  background: var(--accent-bg);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font-sans);
+  transition: border-color .15s, background .15s;
+}
+.entry:hover { border-color: var(--accent); background: var(--accent-bg-strong); }
+.icon {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.text strong {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.text small {
+  font-size: 9.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.backdrop { position: fixed; inset: 0; background: transparent; z-index: 1100; }
+.popover {
+  position: fixed;
+  left: 24px;
+  bottom: 132px;
+  width: min(268px, calc(100vw - 32px));
+  z-index: 2100;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow);
+  color: var(--text);
+  font-family: var(--font-sans);
+  text-align: left;
+}
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.title {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 1.6px;
+  color: var(--text-muted);
+}
+.close {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.close:hover { color: var(--text); background: var(--accent-bg); }
+.qrImg {
+  width: 100%;
+  max-height: 360px;
+  object-fit: contain;
+  display: block;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-input);
+}
+.fallback {
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  background: var(--bg-input);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.fallbackHint { margin-top: 6px; font-family: var(--font-mono); font-size: 10px; opacity: .9; }
+.hint { margin-top: 8px; font-size: 11px; color: var(--text-muted); line-height: 1.6; }
+.openLink {
+  display: inline-block;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--accent);
+  text-decoration: none;
+}
+.openLink:hover { text-decoration: underline; }

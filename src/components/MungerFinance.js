@@ -5,9 +5,13 @@ import { MasterAvatar } from './ui';
 import { findMasterById } from '../lib/breakfast';
 import { useDrawerResize } from '../lib/drawerResize';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
+import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import ModuleHero from './ModuleHero';
+import Dice3D from './Dice3D';
 import FinancialDiagnosisChecklist from './FinancialDiagnosisChecklist';
+import RewardButton from './RewardButton';
 import { readJsonCache, researchCacheTtlMs, writeJsonCache } from '../lib/browserCache.mjs';
+import { useComplianceMode } from './ComplianceModeProvider';
 
 function renderInline(text, keyBase) {
   const normalized = String(text || '').replace(/\*\*\*/g, '**');
@@ -60,7 +64,13 @@ const MUNGER_STATE_KEY = 'thinktank_munger_state';
 
 export default function MungerFinance() {
   const drawerResize = useDrawerResize();
-  const munger = findMasterById('munger');
+  const { enabled: complianceMode } = useComplianceMode();
+  const baseMunger = findMasterById('munger');
+  const munger = complianceMode
+    ? { ...baseMunger, id: 'compliance-finance', name: '财报事实助手', title: '财务报告阅读助手', style: '中立、事实导向' }
+    : baseMunger;
+  const stateKey = complianceMode ? 'thinktank_munger_compliance_state' : MUNGER_STATE_KEY;
+  const cacheScope = complianceMode ? 'munger-compliance' : 'munger-link';
   const [link, setLink] = useState('');
   const [note, setNote] = useState('');
   const [fileData, setFileData] = useState(null); // { base64, name }
@@ -104,7 +114,7 @@ export default function MungerFinance() {
   // 财报结果持久化：刷新/重开页面后恢复最近一次解读（不清空浏览器就一直在）
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(MUNGER_STATE_KEY);
+      const raw = localStorage.getItem(stateKey);
       if (raw) {
         const s = JSON.parse(raw);
         if (s && s.result && typeof s.result === 'object') setResult(s.result);
@@ -115,11 +125,11 @@ export default function MungerFinance() {
     } catch (e) { /* 恢复失败不影响 */ }
     const t = setTimeout(() => { hydratedRef.current = true; }, 0);
     return () => clearTimeout(t);
-  }, []);
+  }, [stateKey]);
   useEffect(() => {
     if (!hydratedRef.current) return; // 待恢复完成后再保存
-    try { localStorage.setItem(MUNGER_STATE_KEY, JSON.stringify({ result, note, fileName, reportTab })); } catch (e) { /* ignore */ }
-  }, [result, note, fileName, reportTab]);
+    try { localStorage.setItem(stateKey, JSON.stringify({ result, note, fileName, reportTab })); } catch (e) { /* ignore */ }
+  }, [result, note, fileName, reportTab, stateKey]);
 
   const sendDrawer = useCallback(async (raw) => {
     const msg = String(raw || drawerInput || '').trim();
@@ -130,10 +140,10 @@ export default function MungerFinance() {
     setDrawerMsgs((prev) => [...prev, { role: 'user', text: msg }]);
     setDrawerLoading(true);
     try {
-      const res = await fetch('/api/munger', {
+      const res = await membershipFetch('/api/munger', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'followup', question: msg, report: note, prevContent: result.content, diagnosis: result.diagnosis || null, aiConfig: getAiConfig() }),
+        body: JSON.stringify({ mode: 'followup', question: msg, report: note, prevContent: result.content, diagnosis: result.diagnosis || null, chargeKey: newChargeKey('munger-followup'), aiConfig: getAiConfig() }),
       });
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || '追问失败，请重试');
@@ -179,7 +189,7 @@ export default function MungerFinance() {
     if (!link.trim() && !fileData) return;
     const cacheKey = !fileData ? `${link.trim()}::${note.trim()}` : '';
     if (cacheKey) {
-      const cached = readJsonCache('munger-link', cacheKey);
+      const cached = readJsonCache(cacheScope, cacheKey);
       if (cached?.value?.result) {
         setResult(cached.value.result);
         setError('');
@@ -199,7 +209,8 @@ export default function MungerFinance() {
       } else {
         payload.link = link.trim();
       }
-      const res = await fetch('/api/munger', {
+      payload.chargeKey = newChargeKey('munger-report');
+      const res = await membershipFetch('/api/munger', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -207,25 +218,27 @@ export default function MungerFinance() {
       const data = await res.json();
       if (!res.ok || data.error) throw new Error(data.error || '生成失败，请重试');
       setResult(data.result);
-      if (cacheKey) writeJsonCache('munger-link', cacheKey, { result: data.result }, researchCacheTtlMs(7));
+      if (cacheKey) writeJsonCache(cacheScope, cacheKey, { result: data.result }, researchCacheTtlMs(7));
     } catch (e) {
       setError(e.message || '生成失败，请重试');
     } finally {
       setLoading(false);
     }
-  }, [loading, link, note, fileData]);
+  }, [loading, link, note, fileData, cacheScope]);
 
   return (
     <div className="mg-workspace">
       <ModuleHero
         iconId="munger"
-        kicker="REPORT · FINANCIAL FORENSICS"
+        kicker={complianceMode ? 'REPORT · FACTUAL READING' : 'REPORT · FINANCIAL FORENSICS'}
         title="芒格教你读财报"
-        description="把财报链接或附件丢给芒格，他会像讲课一样深入浅出地拆给你听，看完还能「✋ 举手提问」继续追问。"
+        description={complianceMode
+          ? '合规事实解读版：上传财报或公告，提取关键财务数据、会计变化与待核验问题；不提供买卖建议、目标价或收益预测。'
+          : '把财报链接或附件丢给芒格，他会像讲课一样深入浅出地拆给你听，看完还能「✋ 举手提问」继续追问。'}
       />
 
         <div className="mg-card">
-          <div className="mg-card-label">把一份财报丢给芒格，他会深入浅出地讲给你听</div>
+          <div className="mg-card-label">{complianceMode ? '上传财报或公告，按事实结构整理' : '把一份财报丢给芒格，他会深入浅出地讲给你听'}</div>
           <div className="mg-mode" role="group" aria-label="上传方式">
             <button type="button" className={reportTab === 'link' ? 'active' : ''} onClick={() => setReportTab('link')}>财报链接</button>
             <button type="button" className={reportTab === 'file' ? 'active' : ''} onClick={() => setReportTab('file')}>附件上传</button>
@@ -255,7 +268,7 @@ export default function MungerFinance() {
           />
           <div className="mg-foot">
             <button type="button" className="mg-btn" onClick={runReport} disabled={loading || (reportTab === 'link' ? !link.trim() : !fileData)}>
-              {loading ? '芒格正在解读…' : '▶ 开始解读'}
+              {loading ? (complianceMode ? '正在整理…' : '芒格正在解读…') : (complianceMode ? '▶ 开始整理' : '▶ 开始解读')}
             </button>
           </div>
         </div>
@@ -264,8 +277,8 @@ export default function MungerFinance() {
 
       {loading && (
         <div className="mg-loading">
-          <MasterAvatar master={munger} size={36} />
-          <span>芒格正在读财报…</span>
+          <Dice3D size={40} spinning />
+          <span>{complianceMode ? '正在整理财报事实…' : '芒格正在读财报…'}</span>
         </div>
       )}
 
@@ -273,14 +286,14 @@ export default function MungerFinance() {
         <div className="mg-result">
           <div className="mg-speech">
               <div className="mg-speech-head">
-                <MasterAvatar master={munger} size={40} />
+                {!complianceMode && <MasterAvatar master={munger} size={40} />}
                 <span className="mg-speech-name">{munger.name}</span>
-                <span className="mg-speech-tag">财报解读</span>
+                <span className="mg-speech-tag">{complianceMode ? '财报事实解读' : '财报解读'}</span>
               </div>
               <div className="mg-speech-body">{renderRich(result.content)}</div>
               {Array.isArray(result.followUps) && result.followUps.length > 0 && (
                 <div className="mg-followups">
-                  <div className="mg-fu-label">想深挖？点击即可举手提问芒格：</div>
+                  <div className="mg-fu-label">{complianceMode ? '继续核对财报事实：' : '想深挖？点击即可举手提问芒格：'}</div>
                   {result.followUps.map((f, fi) => (
                     <button key={fi} type="button" className="mg-fu-item" onClick={() => openDrawer(f)} title="点击举手提问芒格">
                       <span className="mg-fu-ask">＋</span> {f}
@@ -289,18 +302,21 @@ export default function MungerFinance() {
                 </div>
               )}
               <div className="mg-ask-row">
-                <button type="button" className="mg-btn mg-ask-btn" onClick={() => openDrawer()}>✋ 举手提问</button>
+                <button type="button" className="mg-btn mg-ask-btn" onClick={() => openDrawer()}>{complianceMode ? '✋ 继续提问' : '✋ 举手提问'}</button>
               </div>
           </div>
         </div>
       )}
 
       {result && !loading && (
-        <FinancialDiagnosisChecklist
-          diagnosis={result.diagnosis}
-          dataCard={result.dataCard}
-          onAsk={openDrawer}
-        />
+        <>
+          <FinancialDiagnosisChecklist
+            diagnosis={result.diagnosis}
+            dataCard={result.dataCard}
+            onAsk={openDrawer}
+          />
+          <RewardButton />
+        </>
       )}
 
       {/* 举手提问 · 与芒格单聊浮层（样式与大师PK 一致） */}
@@ -309,9 +325,9 @@ export default function MungerFinance() {
           <aside className="explain-drawer chat-drawer" style={drawerResize.style} onClick={(e) => e.stopPropagation()}>
             <div className="drawer-resize-handle" {...drawerResize.handleProps} />
             <div className="chat-drawer-head">
-              <MasterAvatar master={munger} size={38} />
+              {!complianceMode && <MasterAvatar master={munger} size={38} />}
               <div className="chat-drawer-title-wrap">
-                <div className="chat-drawer-title">与 {munger.name} 单聊</div>
+                <div className="chat-drawer-title">{complianceMode ? `继续询问${munger.name}` : `与 ${munger.name} 单聊`}</div>
                 <div className="chat-drawer-sub">{munger.title}</div>
               </div>
               <button type="button" className="modal-close drawer-close" onClick={closeDrawer} aria-label="关闭">✕</button>
@@ -319,7 +335,7 @@ export default function MungerFinance() {
             <div className="chat-drawer-body" ref={drawerBodyRef}>
               {result && result.content && (
                 <div className="chat-drawer-context">
-                  <div className="chat-drawer-context-label">你在向 {munger.name} 请教这份财报：</div>
+                  <div className="chat-drawer-context-label">{complianceMode ? '当前正在核对的财报内容：' : `你在向 ${munger.name} 请教这份财报：`}</div>
                   <div className="chat-drawer-context-body">{renderRich(result.content)}</div>
                 </div>
               )}
@@ -340,7 +356,7 @@ export default function MungerFinance() {
               <textarea
                 className="chat-drawer-input"
                 rows={2}
-                placeholder={`向 ${munger.name} 提问…`}
+                placeholder={complianceMode ? '询问财务数据或原文事实…' : `向 ${munger.name} 提问…`}
                 value={drawerInput}
                 onChange={(e) => setDrawerInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendDrawer(); } }}

@@ -12,6 +12,7 @@ export const PLATFORM_LABEL = {
   xueqiu: '雪球',
   zhihu: '知乎',
   x: 'X',
+  deepseek: 'DeepSeek 搜索',
   custom: '网页',
 };
 

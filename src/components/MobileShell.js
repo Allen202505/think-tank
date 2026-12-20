@@ -1,11 +1,17 @@
 'use client';
 
 import NavIcon from './Icons';
+import { useComplianceMode } from './ComplianceModeProvider';
+import { useFeatureAccess } from './FeatureAccessProvider';
+import { isComplianceSafeTab } from '../lib/compliancePolicy.mjs';
+import MembershipEntry from './MembershipEntry';
 
 // 移动端壳层：顶部极简 header + 底部固定 Tab（桌面端隐藏）
 // 默认进入大师PK；header 提供「功能大厅」入口；底部 Tab 一键切换 核心模块。
 export default function MobileShell({ tab, onSwitch, t, theme, onToggleTheme, onOpenHistory, onOpenHall, onOpenAiSettings, onOpenAuth }) {
-  const items = [
+  const { enabled: complianceMode } = useComplianceMode();
+  const { features } = useFeatureAccess();
+  const allItems = [
     { id: 'ask', label: t('tabAskShort') },
     { id: 'master-league', label: t('tabLeagueShort') },
     { id: 'pools', label: t('tabPoolsShort') },
@@ -16,13 +22,25 @@ export default function MobileShell({ tab, onSwitch, t, theme, onToggleTheme, on
     { id: 'index-dewater', label: t('tabIndexDewaterShort') },
     { id: 'toolbox', label: t('tabToolboxShort') },
   ];
+  const complianceLabels = {
+    ask: t('tabComplianceAssistantShort'),
+    pools: t('tabCompliancePoolsShort'),
+    breakfast: t('tabComplianceBreakfastShort'),
+    'industry-cycle': t('tabComplianceIndustryCycleShort'),
+    'index-dewater': t('tabIndexDewaterShort'),
+    toolbox: t('tabsComplianceToolbox'),
+  };
+  const items = complianceMode
+    ? allItems.filter((it) => isComplianceSafeTab(it.id)).map((it) => ({ ...it, label: complianceLabels[it.id] || it.label }))
+    : allItems.filter((it) => it.id !== 'master-league' || features.master_league);
+  const brandTitle = complianceMode ? t('complianceMobileBrandTitle') : t('title');
 
   return (
     <>
       {/* 顶部极简 header（仅移动端显示） */}
       <header className="mobile-header">
-        <button type="button" className="mobile-brand" onClick={() => onSwitch('ask')} title={t('title')}>
-          {t('title')}
+        <button type="button" className="mobile-brand" onClick={() => onSwitch('ask')} title={brandTitle}>
+          {brandTitle}
         </button>
         <div className="mobile-header-actions">
           <button type="button" className="mobile-hall-btn" onClick={onOpenHall} aria-label={t('hallTabLabel')}>
@@ -34,6 +52,7 @@ export default function MobileShell({ tab, onSwitch, t, theme, onToggleTheme, on
             </svg>
             {t('hallTabLabel')}
           </button>
+          <MembershipEntry variant="mobile" />
           <button type="button" className="mobile-icon-btn" onClick={onOpenAiSettings} title="AI 设置（API Key / 模型）" aria-label="AI 设置">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 2 14.4 5.6 18.6 6 17 9.8 18.6 13.6 14.4 14 12 17.6 9.6 14 5.4 13.6 7 9.8 5.4 6 9.6 5.6 12 2z" /><circle cx="12" cy="10" r="2" /></svg>
           </button>

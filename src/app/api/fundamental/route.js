@@ -13,6 +13,10 @@ import { resolveSymbols, getQuote, getFinancials } from '../chat/marketData';
 import { getDeepAnalysis } from '../chat/uziSkills';
 import { getQuoteContextInfo } from '../chat/quoteContext';
 import { FUNDAMENTAL_CRITERIA, FUNDAMENTAL_MASTERS, scoreTo100, totalBand, rubricText } from '../../../lib/fundamental';
+import { isComplianceModeEnabled } from '../../../lib/complianceMode';
+import { COMPLIANCE_AI_RULES, COMPLIANCE_REFUSAL_MESSAGE, detectDirectAdviceRequest, hasActionableInvestmentAdvice } from '../../../lib/compliancePolicy.mjs';
+import { cleanResearchList, cleanResearchText } from '../../../lib/complianceResearch';
+import { withMembershipRoute } from '../../../lib/membershipServer';
 
 function buildMessages(prompt, userAsk) {
   return [{ role: 'system', content: SYSTEM_GUARD }, { role: 'system', content: prompt }, { role: 'user', content: userAsk }];
@@ -206,7 +210,214 @@ ${snapshot}
 - 直接输出 Markdown 正文，不要输出 JSON、不要输出代码块围栏、不要写「以下是报告」这类开场白。`;
 }
 
-export async function POST(request) {
+
+// ── 合规模式：基础面研究（保留事实/财务框架，不评分、不推荐、不给买卖价）──
+const COMPLIANCE_SUMMARY_SCHEMA = '{"summary":"150字中性研究摘要","coreConflict":"核心矛盾或关键分歧一句话","risks":"主要风险一句话","verification":"下一步应核验的问题一句话","followUps":["继续研究的问题1？","继续研究的问题2？","继续研究的问题3？"]}';
+
+function complianceMessages(...parts) {
+  return [
+    { role: 'system', content: SYSTEM_GUARD },
+    { role: 'system', content: COMPLIANCE_AI_RULES },
+    ...parts,
+  ];
+}
+
+function buildComplianceFundamentalPrompt({ stockName, symbol, dataSection, note }) {
+  return `你是中性的「基础面研究」助手。请仅基于下面的公开数据快照，对「${stockName}（${symbol}）」做事实导向的基础面研究。
+
+【硬性规则】
+1. 只整理公开事实、财务口径、商业模式、竞争格局、风险与待验证问题；不评价是否值得买入、卖出或持有。
+2. 严禁给出买入/卖出/持有建议、目标价、买入区间、卖出区间、仓位、止损止盈、上涨空间、收益预测、个股推荐、综合评分或排名。
+3. 不冒充任何真实人物、投资大师或机构，不使用「选股10条」或其他选股打分框架。估值只描述历史分位、计算口径和影响因素，不判断贵或便宜。
+4. 引用数字必须来自下面的数据快照；快照没有的精确数字一律写「待核验」或「约」；业绩预告、机构预测必须标注为预测。
+5. 如果快照包含券商评级分布（如买入/增持/持有家数）或目标价，不要引用这些评级和目标价，避免被理解为荐股或交易暗示。
+6. 区分事实、计算和推断，禁止编造数据。
+7. 严格按下面 8 个章节输出，每节标题独占一行，用 3-5 条以「- 」开头的要点展开（不要只写结论）。整体 1500-2200 字。
+8. 图表锚点只能放在对应数据要点的下一行，每张图最多用一次，没有对应数据不要用：
+   [[CHART:mainBusiness]] 主营构成 ｜ [[CHART:revenue]] 营收与利润趋势 ｜ [[CHART:margin]] 毛利率与ROE ｜ [[CHART:cash]] 现金转化率 ｜ [[CHART:balance]] 资产负债科目 ｜ [[CHART:valuation]] 估值历史分位 ｜ [[CHART:orders]] 在手订单与新签合同
+9. 直接输出研究正文，不要输出 JSON、不要代码块、不要开场白。结尾不要写任何买卖或操作话术。
+
+【固定章节】
+【① 商业模式与收入结构】
+【② 财务表现与利润质量】
+【③ 现金流、资产负债与资本开支】
+【④ 竞争格局与护城河】
+【⑤ 行业、周期与外部环境】
+【⑥ 治理与资本配置】
+【⑦ 估值位置、风险与反证】
+【⑧ 待核验清单】
+
+【数据快照（唯一数据来源）】
+${dataSection}
+
+${note ? `【用户补充说明】${note.slice(0, 1000)}` : ''}`;
+}
+
+function buildComplianceSummaryPrompt(stockName, research) {
+  return `你是中性的「基础面研究」编辑。请把下面的研究正文整理为一段中性研究纪要，只提炼事实、核心矛盾、主要风险与待核验问题，不得形成买卖结论、评级、目标价或收益预测。
+
+公司：${stockName || '待确认'}
+
+【研究正文】
+${String(research || '').slice(0, 12000)}
+
+要求：
+1. summary：140-180 字，只概括研究中已出现的事实、分歧和不确定性，不给方向性结论。
+2. coreConflict：一句话指出最关键的事实矛盾或待观察点。
+3. risks：一句话概括主要风险。
+4. verification：一句话说明下一步最需要核验的证据。
+5. followUps：3 个完整问句（以「？」结尾），只能询问事实、财务口径、风险或研究方法，不能询问能不能买、目标价或仓位。
+6. 只输出合法 JSON，不要代码块：${COMPLIANCE_SUMMARY_SCHEMA}`;
+}
+
+async function handleComplianceFollowup(body) {
+  const question = cleanResearchText(body.question, 1200);
+  const context = cleanResearchText(body.context, 8000);
+  const stockName = cleanResearchText(body.stockName, 80);
+  if (!question) return Response.json({ error: '缺少追问内容' }, { status: 400 });
+  if (detectDirectAdviceRequest(question).blocked) {
+    return Response.json({ ok: true, result: { mode: 'followup', content: COMPLIANCE_REFUSAL_MESSAGE } });
+  }
+  const prompt = `你是中性的「基础面研究」助手。用户在【基础面研究】模块里针对${stockName ? `「${stockName}」` : '此前的研究'}追问，请只基于此前研究上下文作答，不得冒充真实人物，不得给出买卖判断、目标价、仓位或收益预测。
+
+【此前研究上下文】
+${context || '（无前置内容）'}
+
+【用户追问】
+${question}
+
+要求：直接回答追问，250-450 字，只讨论事实、财务口径、方法、风险或待验证问题；引用数字只能来自上下文，没有的写「待核验」；不要重复已说过的内容。只输出一个 JSON：{"content":"回答正文"}。`;
+  const { raw, parsed } = await generateJson(
+    complianceMessages({ role: 'user', content: prompt }),
+    '{"content":"回答正文"}',
+    1500,
+    true,
+    body.aiConfig,
+  );
+  let answer = '';
+  if (parsed && typeof parsed.content === 'string' && parsed.content.trim()) answer = parsed.content.trim();
+  else if (raw && raw.trim()) answer = extractContentFromRaw(raw) || raw.trim();
+  if (!answer) return Response.json({ error: 'AI 输出格式异常，请重试一次' }, { status: 502 });
+  if (hasActionableInvestmentAdvice(answer)) answer = COMPLIANCE_REFUSAL_MESSAGE;
+  return Response.json({ ok: true, result: { mode: 'followup', content: answer } });
+}
+
+async function handleComplianceResearch(body) {
+  const symbol = cleanResearchText(body.symbol, 60);
+  const note = cleanResearchText(body.note, 1000);
+  if (!symbol) return Response.json({ error: '请输入公司名称或股票代码' }, { status: 400 });
+  if (note && detectDirectAdviceRequest(note).blocked) {
+    return Response.json({ error: '补充说明里包含买卖判断、目标价或仓位诉求。请改为关注商业模式、财务指标、竞争格局或风险点。' }, { status: 400 });
+  }
+
+  let infos = [];
+  try { infos = await resolveSymbols(symbol); } catch (e) { infos = []; }
+  if (!infos.length) {
+    return Response.json({ error: '未识别到该公司：请确认名称或代码（如：中盐化工 / 600328 / 中密控股），再试一次。' }, { status: 400 });
+  }
+  const info = infos[0];
+  const stockName = info.name && !/^\d{6}$/.test(String(info.name)) ? info.name : symbol;
+
+  let snapshot = '';
+  let notice = '';
+  let charts = null;
+  try {
+    const [q, f] = await Promise.all([getQuote(info).catch(() => null), getFinancials(info).catch(() => null)]);
+    const deep = await getDeepAnalysis(info, q, f).catch(() => null);
+    charts = buildCharts(info, q, deep);
+    // 合规模式不展示容易被理解为择时信号的月线位置/筹码集中度图，只保留事实型财务与估值图表
+    if (charts) {
+      delete charts.position;
+      delete charts.holders;
+    }
+  } catch (e) { charts = null; }
+  try {
+    const ctx = await getQuoteContextInfo(symbol);
+    snapshot = ctx.snapshot || '';
+    notice = ctx.notice || '';
+  } catch (e) { snapshot = ''; }
+  const dataSection = snapshot || '（本次未获取到可核验的系统数据：请只做框架性研究，所有精确数字一律标注「待核验」，严禁编造。）';
+
+  const researchPrompt = buildComplianceFundamentalPrompt({ stockName, symbol: info.symbol, dataSection, note });
+  let research = '';
+  try {
+    research = String(await callDeepSeek(
+      complianceMessages({ role: 'user', content: researchPrompt }),
+      5200,
+      body.aiConfig,
+    ) || '').trim();
+  } catch (e) {
+    research = '';
+  }
+  research = research.replace(/^```(?:markdown|md)?\s*/i, '').replace(/```\s*$/, '').trim();
+  if (!research) return Response.json({ error: '基础面研究生成失败，请稍后重试' }, { status: 502 });
+
+  if (hasActionableInvestmentAdvice(research)) {
+    try {
+      const retry = String(await callDeepSeek(
+        complianceMessages(
+          { role: 'user', content: researchPrompt },
+          { role: 'assistant', content: research.slice(0, 12000) },
+          { role: 'user', content: '请删除以上正文中一切买卖、持有、目标价、仓位、止损止盈、收益预测、推荐或评级相关表述，只保留事实、财务口径、风险和待验证问题，重新输出完整正文。' },
+        ),
+        5200,
+        body.aiConfig,
+      ) || '').trim();
+      if (retry && !hasActionableInvestmentAdvice(retry)) research = retry.replace(/^```(?:markdown|md)?\s*/i, '').replace(/```\s*$/, '').trim();
+    } catch (e) { /* 保留拦截结果 */ }
+    if (hasActionableInvestmentAdvice(research)) {
+      return Response.json({ error: '本次结果包含具体投资判断，合规模式已拦截。请重新研究或改问商业模式、财务数据与风险。' }, { status: 422 });
+    }
+  }
+
+  let summary = '';
+  let coreConflict = '';
+  let risks = '';
+  let verification = '';
+  let followUps = [];
+  try {
+    const { parsed } = await generateJson(
+      complianceMessages({ role: 'user', content: buildComplianceSummaryPrompt(stockName, research) }),
+      COMPLIANCE_SUMMARY_SCHEMA,
+      1600,
+      false,
+      body.aiConfig,
+    );
+    if (parsed && typeof parsed === 'object') {
+      summary = cleanResearchText(parsed.summary, 800);
+      coreConflict = cleanResearchText(parsed.coreConflict, 400);
+      risks = cleanResearchText(parsed.risks, 400);
+      verification = cleanResearchText(parsed.verification, 400);
+      followUps = cleanResearchList(parsed.followUps, { maxItems: 3, maxLen: 200 });
+      if (hasActionableInvestmentAdvice([summary, coreConflict, risks, verification, ...followUps].join('\n'))) {
+        summary = ''; coreConflict = ''; risks = ''; verification = ''; followUps = [];
+      }
+    }
+  } catch (e) { /* 摘要失败不阻断研究正文 */ }
+
+  return Response.json({
+    ok: true,
+    result: {
+      mode: 'research',
+      compliance: true,
+      stockName,
+      symbol: info.symbol,
+      stock: { symbol: info.symbol, market: info.market, name: stockName },
+      research,
+      summary,
+      coreConflict,
+      risks,
+      verification,
+      followUps,
+      charts,
+      dataCard: cleanSnapshot(snapshot),
+      notice: notice || '',
+    },
+  }, { headers: { 'Cache-Control': 'no-store' } });
+}
+
+async function handlePost(request) {
+  const complianceMode = isComplianceModeEnabled();
   try {
     const _rl = rateLimit('fundamental:' + getClientIp(request), { limit: 30, windowMs: 60000 });
     if (!_rl.ok) return limitResponse(_rl.retryAfter);
@@ -215,11 +426,14 @@ export async function POST(request) {
     const _gq = guardFreeDaily(request, body.aiConfig, { limit: 40 });
     if (!_gq.ok) return quotaResponse(_gq.retryAfter);
 
+    const mode = body.mode === 'followup' ? 'followup' : 'research';
+    if (complianceMode) {
+      return mode === 'followup' ? handleComplianceFollowup(body) : handleComplianceResearch(body);
+    }
+
     const crocodile = findMasterById('crocodile');
     if (!crocodile) return Response.json({ error: '寒武纪的鳄鱼大师缺失' }, { status: 400 });
     const masters = FUNDAMENTAL_MASTERS.map((m) => findMasterById(m.id));
-
-    const mode = body.mode === 'followup' ? 'followup' : 'research';
 
     if (mode === 'followup') {
       const question = typeof body.question === 'string' ? body.question.trim() : '';
@@ -379,4 +593,20 @@ ${SCORE_SCHEMA}
     const isNet = e && (e.name === 'TypeError' || /fetch|network|ECONN|ENOTFOUND|ETIMEDOUT/i.test(String(e.message)));
     return Response.json({ error: isNet ? '连接 AI 服务失败（网络异常），请稍后重试' : (e.message || '服务器内部错误') }, { status: 500 });
   }
+}
+
+function resolveFundamentalCharge(body) {
+  if (body?.mode === 'followup') {
+    const q = String(body.question || '').trim();
+    if (!q) return { skip: true };
+    if (detectDirectAdviceRequest(q).blocked) return { skip: true };
+    return { feature: 'fundamental_followup', chargeKey: body.chargeKey };
+  }
+  if (!String(body?.symbol || '').trim()) return { skip: true };
+  if (body?.note && detectDirectAdviceRequest(body.note).blocked) return { skip: true };
+  return { feature: 'fundamental', chargeKey: body.chargeKey };
+}
+
+export async function POST(request) {
+  return withMembershipRoute(handlePost, resolveFundamentalCharge)(request);
 }

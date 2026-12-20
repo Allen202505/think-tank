@@ -4,6 +4,9 @@ import { useEffect, useRef } from 'react';
 import NavIcon from './Icons';
 import styles from './ToolboxTabs.module.css';
 import { TOOLBOX_TAB_IDS } from '../lib/toolboxTabs.mjs';
+import { useComplianceMode } from './ComplianceModeProvider';
+import { useFeatureAccess } from './FeatureAccessProvider';
+import { isComplianceSafeToolboxTab } from '../lib/compliancePolicy.mjs';
 
 const TAB_LABEL_KEYS = {
   fundamental: 'tabsFundamental',
@@ -15,8 +18,18 @@ const TAB_LABEL_KEYS = {
 };
 
 export default function ToolboxTabs({ active, onChange, t }) {
+  const { enabled: complianceMode } = useComplianceMode();
+  const { features } = useFeatureAccess();
   const listRef = useRef(null);
-  const tabs = TOOLBOX_TAB_IDS.map((id) => ({ id, label: t(TAB_LABEL_KEYS[id]) }));
+  const complianceLabelKeys = {
+    fundamental: 'tabsComplianceFundamental',
+    munger: 'tabsComplianceMunger',
+    naval: 'tabsComplianceNaval',
+    'supply-chain': 'tabsComplianceSupplyChain',
+  };
+  const tabs = TOOLBOX_TAB_IDS
+    .filter((id) => (!complianceMode || isComplianceSafeToolboxTab(id)) && (complianceMode || id !== 'zen' || features.zen_short))
+    .map((id) => ({ id, label: t(complianceMode ? (complianceLabelKeys[id] || TAB_LABEL_KEYS[id]) : TAB_LABEL_KEYS[id]) }));
 
   useEffect(() => {
     const list = listRef.current;

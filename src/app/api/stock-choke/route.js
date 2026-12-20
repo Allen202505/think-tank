@@ -3,8 +3,11 @@
 import { SYSTEM_GUARD } from '../../../lib/security';
 import { generateJson } from '../../../lib/ai';
 import { getClientIp, guardFreeDaily, limitResponse, quotaResponse, rateLimit } from '../../../lib/rateLimit';
-import { buildStockChokeMessages, normalizeStockChokeResult } from '../../../lib/stockChoke';
+import { buildComplianceStockChokeMessages, buildStockChokeMessages, normalizeComplianceStockChokeResult, normalizeStockChokeResult } from '../../../lib/stockChoke';
 import { getQuote } from '../chat/marketData';
+import { isComplianceModeEnabled } from '../../../lib/complianceMode';
+import { COMPLIANCE_AI_RULES, detectDirectAdviceRequest, hasActionableInvestmentAdvice } from '../../../lib/compliancePolicy.mjs';
+import { withMembershipRoute } from '../../../lib/membershipServer';
 
 export const runtime = 'nodejs';
 
@@ -195,7 +198,54 @@ async function enrichCandidates(candidates) {
   }));
 }
 
-export async function POST(request) {
+
+async function handleComplianceStockChoke({ body, industry, market, focus }) {
+  try {
+    const sectorSnapshot = market === 'CN' || market === 'auto'
+      ? await getSectorSnapshot(industry).catch(() => null)
+      : null;
+    const messages = buildComplianceStockChokeMessages({ industry, market, focus, sectorSnapshot });
+    messages.unshift({ role: 'system', content: SYSTEM_GUARD }, { role: 'system', content: COMPLIANCE_AI_RULES });
+    const { parsed } = await generateJson(
+      messages,
+      '符合系统消息中定义的合规版供应链研究 JSON Schema',
+      4600,
+      false,
+      body.aiConfig,
+    );
+    if (!parsed || typeof parsed !== 'object') throw new Error('模型未返回有效研究报告');
+
+    const result = normalizeComplianceStockChokeResult(parsed);
+    const serialized = JSON.stringify(result);
+    const hasStockCode = /(?:^|[^0-9])(?:sh|sz|bj)?[03468]\d{5}(?:$|[^0-9])/i.test(serialized);
+    const rawCandidates = Array.isArray(parsed.candidates) && parsed.candidates.length > 0;
+    if (rawCandidates || hasStockCode || hasActionableInvestmentAdvice(serialized)) {
+      return Response.json(
+        { error: '本次结果包含具体公司、股票代码或投资判断，合规模式已拦截。请重试，或改为询问产业结构、核验路径与风险。' },
+        { status: 422, headers: { 'Cache-Control': 'no-store' } },
+      );
+    }
+
+    return Response.json({
+      ok: true,
+      result,
+      meta: {
+        generatedAt: new Date().toISOString(),
+        market,
+        sectorSnapshot: sectorSnapshot || null,
+        skill: null,
+        dataNote: '板块行情来自东方财富公开接口，仅作市场背景参考；产业链结构、卡点假设与证据均需继续公开核验。本模块不列具体上市公司、不做标的排序、不提供投资建议。',
+      },
+    }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    const message = String(error?.message || '分析失败，请稍后重试');
+    const status = /timeout|超时|abort/i.test(message) ? 504 : 502;
+    return Response.json({ error: message }, { status });
+  }
+}
+
+async function handlePost(request) {
+  const complianceMode = isComplianceModeEnabled();
   const ip = getClientIp(request);
   const limited = rateLimit(`stock-choke:${ip}`, { limit: 8, windowMs: 60 * 1000 });
   if (!limited.ok) return limitResponse(limited.retryAfter);
@@ -213,8 +263,25 @@ export async function POST(request) {
   const market = allowedMarkets.has(body.market) ? body.market : 'auto';
   if (industry.length < 2) return Response.json({ error: '请输入至少 2 个字的产业链或板块名称' }, { status: 400 });
 
+  if (complianceMode) {
+    for (const value of [industry, focus]) {
+      if (!value) continue;
+      const advice = detectDirectAdviceRequest(value);
+      if (advice.blocked) {
+        return Response.json(
+          { error: `${advice.reason}。请改为询问产业链结构、卡点假设、公开证据或风险。` },
+          { status: 400, headers: { 'Cache-Control': 'no-store' } },
+        );
+      }
+    }
+  }
+
   const quota = guardFreeDaily(request, body.aiConfig, { limit: 20 });
   if (!quota.ok) return quotaResponse(quota.retryAfter);
+
+  if (complianceMode) {
+    return handleComplianceStockChoke({ body, industry, market, focus, request });
+  }
 
   try {
     const sectorSnapshot = market === 'CN' || market === 'auto'
@@ -253,4 +320,15 @@ export async function POST(request) {
     const status = /timeout|超时|abort/i.test(message) ? 504 : 502;
     return Response.json({ error: message }, { status });
   }
+}
+
+function resolveStockChokeCharge(body) {
+  const industry = String(body?.industry || '').trim();
+  if (industry.length < 2) return { skip: true };
+  if (body?.focus && detectDirectAdviceRequest(body.focus).blocked) return { skip: true };
+  return { feature: 'supply_chain', chargeKey: body.chargeKey };
+}
+
+export async function POST(request) {
+  return withMembershipRoute(handlePost, resolveStockChokeCharge)(request);
 }

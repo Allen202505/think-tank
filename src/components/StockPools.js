@@ -5,12 +5,15 @@ import { PRESET_POOLS } from '../data/masterPools';
 import StockPoolImportModal from './StockPoolImportModal';
 import { MasterAvatar } from './ui';
 import ModuleHero from './ModuleHero';
+import RewardButton from './RewardButton';
 import { ensureAiReady, getAiConfig } from '../lib/aiGate';
 import { compareSortValues } from '../lib/tableSort.mjs';
 import { normalizePoolFreezeCount, removeSymbolFromPool, STOCK_POOL_FREEZE_OPTIONS } from '../lib/stockPoolUi.mjs';
 
 import { loadUserPoolsLocal as loadUserPools, saveUserPoolsLocal as saveUserPools, fetchPoolsServer, syncPoolsOnLogin, upsertPoolServer, deletePoolServer } from '../lib/userPools';
 import { useAuth } from '../lib/authProvider';
+import { membershipAuthHeaders } from '../lib/membershipClient';
+import { useComplianceMode } from './ComplianceModeProvider';
 
 const HIDDEN_KEY = 'thinktank_hidden_presets';
 function loadHiddenPresets() {
@@ -304,6 +307,7 @@ function fmtLevel(v) {
 // 大师的选股池：预置大师池可切换 + AI 检索/手动粘贴添加 → 当日涨跌 + 区间统计（等权 vs 沪深300）
 export default function StockPools() {
   const { user, loading: authLoading } = useAuth();
+  const { enabled: complianceMode } = useComplianceMode();
   const [userPools, setUserPools] = useState([]);
   const [activeId, setActiveId] = useState(null); // 默认选中列表第一项（hydration 完成后设置）
   const [importOpen, setImportOpen] = useState(false);
@@ -313,7 +317,7 @@ export default function StockPools() {
   const [detailRefreshAt, setDetailRefreshAt] = useState(0); // 下一次行情刷新时刻（服务端按交易时段给出）
   const [detailUpdatedAt, setDetailUpdatedAt] = useState(0); // 当前表格数据实际更新时间
   const [notice, setNotice] = useState('');              // 轻提示（添加/创建成功）
-  const [poolTab, setPoolTab] = useState('master'); // 左侧列表页签：master=大师的股票池 | mine=我的股票池
+  const [poolTab, setPoolTab] = useState(complianceMode ? 'mine' : 'master'); // 合规模式只允许我的自选股
   const [searchOpen, setSearchOpen] = useState(false);
   const [suggestQuery, setSuggestQuery] = useState('');
   const [suggestLoading, setSuggestLoading] = useState(false);
@@ -347,8 +351,9 @@ export default function StockPools() {
   const [sort, setSort] = useState({ key: null, dir: 'asc' }); // 表头排序（key 为 null 表示原始顺序）
   // 标记本地数据是否已加载完成：加载完成前禁止写 localStorage，避免用初始空数组覆盖已保存的数据
   const [hydrated, setHydrated] = useState(false);
+  const lastAuthIdRef = useRef(undefined);
 
-  const masterPools = PRESET_POOLS.filter((p) => !hiddenPresetIds.includes(p.id)); // 大师的股票池（可隐藏）
+  const masterPools = complianceMode ? [] : PRESET_POOLS.filter((p) => !hiddenPresetIds.includes(p.id)); // 大师的股票池（可隐藏）
   const pools = poolTab === 'mine' ? userPools : masterPools; // 页签：我的股票池 / 大师的股票池
   const active = pools.find((p) => p.id === activeId) || null;
 
@@ -361,6 +366,7 @@ export default function StockPools() {
   const isUserPool = !!active && userPools.some((p) => p.id === active.id);
 
   const switchPoolTab = (t) => {
+    if (complianceMode) t = 'mine';
     setPoolTab(t);
     setReviewOpen(false);
     const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
@@ -376,11 +382,21 @@ export default function StockPools() {
     setUserPools(loadUserPools());
     setHiddenPresetIds(loadHiddenPresets());
     setCosts(loadCosts());
-    setPoolTab(loadPoolTab());
+    setPoolTab(complianceMode ? 'mine' : loadPoolTab());
     setFreezeCount(loadFreezeCount());
     setReviewCache(loadReviewCache());
     setHydrated(true);
-  }, []);
+  }, [complianceMode]);
+
+  useEffect(() => {
+    if (!complianceMode) return;
+    setPoolTab('mine');
+    setSearchOpen(false);
+    setReviewOpen(false);
+    setImportOpen(false);
+    setActiveId(null);
+    setDetail(null);
+  }, [complianceMode]);
 
   // 登录后：从云端拉取我的股票池并合并到本地
   useEffect(() => {
@@ -400,8 +416,8 @@ export default function StockPools() {
     if (hydrated) saveHiddenPresets(hiddenPresetIds);
   }, [hiddenPresetIds, hydrated]);
   useEffect(() => {
-    if (hydrated) savePoolTab(poolTab);
-  }, [poolTab, hydrated]);
+    if (hydrated && !complianceMode) savePoolTab(poolTab);
+  }, [poolTab, hydrated, complianceMode]);
   useEffect(() => {
     if (hydrated) saveFreezeCount(freezeCount);
   }, [freezeCount, hydrated]);
@@ -430,9 +446,11 @@ export default function StockPools() {
       return;
     }
 
+    const restrictedPool = pool.id === 'pool_cambrian';
     const cKey = `d:${pool.id}:${String(d)}:${[...pool.symbols].sort().join(',')}`;
     const seq = ++loadSeq.current;
-    if (!force) {
+    // 含白名单价位的鱼池不走本地缓存，避免登录用户看到的价格被同一浏览器未登录/其他账号复用。
+    if (!force && !restrictedPool) {
       const cached = poolCacheEntry(cKey);
       if (cached) {
         setError('');
@@ -451,10 +469,11 @@ export default function StockPools() {
       setDetailRefreshAt(0);
     }
     try {
+      const headers = await membershipAuthHeaders({ 'Content-Type': 'application/json' });
       const res = await fetch('/api/pools', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ symbols: pool.symbols, days: typeof d === 'number' ? d : 30, period: String(d) }),
+        headers,
+        body: JSON.stringify({ poolId: pool.id, symbols: pool.symbols, days: typeof d === 'number' ? d : 30, period: String(d) }),
       });
       const data = await res.json();
       if (loadSeq.current !== seq) return; // 已切到别的池子，丢弃
@@ -464,7 +483,7 @@ export default function StockPools() {
       setDetail(data.result);
       setDetailRefreshAt(refreshAt);
       setDetailUpdatedAt(Date.now());
-      if (until && until > Date.now()) poolCacheSet(cKey, until, data.result);
+      if (!restrictedPool && until && until > Date.now()) poolCacheSet(cKey, until, data.result);
     } catch (e) {
       if (loadSeq.current !== seq) return;
       setError(e.message || '加载失败，请重试');
@@ -478,6 +497,16 @@ export default function StockPools() {
     if (active) loadDetail(active, days, { background: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, days, detailVersion]);
+
+  // 登录/退出后重新拉取寒武纪鱼池：白名单登录用户可见四档价位，退出后立即收回。
+  useEffect(() => {
+    if (authLoading) return;
+    const nextId = user?.id || '';
+    if (lastAuthIdRef.current === nextId) return;
+    lastAuthIdRef.current = nextId;
+    if (active?.id === 'pool_cambrian') loadDetail(active, days, { force: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authLoading, user?.id, active, days, loadDetail]);
 
   // 服务端按交易时段返回 cacheUntilMs；到点后静默刷新，页面保持可读不闪加载态。
   useEffect(() => {
@@ -523,6 +552,7 @@ export default function StockPools() {
   }, []);
 
   useEffect(() => {
+    if (complianceMode) return;
     if (detail && detail.stocks && detail.stocks.length) {
       const need = detail.stocks
         .map((st) => st.code)
@@ -538,7 +568,7 @@ export default function StockPools() {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail]);
+  }, [detail, complianceMode]);
 
   // 历史/近一年区间：池子加载后按小批量懒加载（美股/港股/A股都支持），避免一次打爆数据源
   const fetchRange = useCallback(async (code, price) => {
@@ -797,17 +827,22 @@ export default function StockPools() {
   const isCambrian = !!active && active.id === 'pool_cambrian';
   const thermoName = isUserPool ? '我的持仓温度计' : isCambrian ? '鱼池温度计' : (active ? `${active.name}的温度计` : '温度计');
   const dayBase = isCambrian ? '鱼池' : ''; // 周期标签：鱼池池子保留「今日鱼池」，其余只显示「今日/昨日/本周」
-  // 鱼池四档价位列仅寒武纪显示：插在【区间涨幅】之后
-  const baseHeaders = isCambrian
+  // 鱼池四档价位列只对白名单登录用户返回；接口未下发 levels 时整列隐藏。
+  const poolLevels = detail?.levels || null;
+  const showLevelColumns = isCambrian && Boolean(poolLevels);
+  const rawBaseHeaders = showLevelColumns
     ? [...HEADER_COLS.slice(0, 4), ...LEVEL_COLS, ...HEADER_COLS.slice(4)]
     : HEADER_COLS;
+  const baseHeaders = complianceMode
+    ? rawBaseHeaders.filter((column) => column.key !== 'rating')
+    : rawBaseHeaders;
   const canEditActive = !!active && userPools.some((pool) => pool.id === active.id);
   const headers = canEditActive ? [...baseHeaders, { key: 'actions', label: '操作' }] : baseHeaders;
   const effectiveFreezeCount = Math.min(freezeCount, headers.length);
   const stocksForWidth = detail?.stocks || [];
   const columnValues = (key) => stocksForWidth.map((stock) => {
     const range = ranges[stock.code] || {};
-    const level = (active?.levels && active.levels[stock.code]) || {};
+    const level = (detail?.levels && detail.levels[stock.code]) || {};
     const savedCost = active?.id && costs[active.id] ? costs[active.id][stock.code] : null;
     const effectiveCost = savedCost != null ? savedCost : (active?.costs?.[stock.code] ?? null);
     const pnl = effectiveCost != null && Number(effectiveCost) > 0 && stock.price != null
@@ -900,10 +935,10 @@ export default function StockPools() {
       case 'name': return s.name || '';
       case 'price': return s.price;
       case 'ret': return s.ret;
-      case 'lvEntry': return active?.levels?.[s.code]?.entry ?? null;
-      case 'lvHeavy': return active?.levels?.[s.code]?.heavy ?? null;
-      case 'lvTp1': return active?.levels?.[s.code]?.tp1 ?? null;
-      case 'lvTp2': return active?.levels?.[s.code]?.tp2 ?? null;
+      case 'lvEntry': return detail?.levels?.[s.code]?.entry ?? null;
+      case 'lvHeavy': return detail?.levels?.[s.code]?.heavy ?? null;
+      case 'lvTp1': return detail?.levels?.[s.code]?.tp1 ?? null;
+      case 'lvTp2': return detail?.levels?.[s.code]?.tp2 ?? null;
       case 'histPct': { const r = ranges[s.code]; return r && r.histPct != null ? Number(r.histPct) : null; }
       case 'yPct': { const r = ranges[s.code]; return r && r.yPct != null ? Number(r.yPct) : null; }
       case 'rating': {
@@ -937,9 +972,11 @@ export default function StockPools() {
     <div className={`sp-workspace${active ? ' has-active' : ''}`}>
       <ModuleHero
         iconId="pools"
-        kicker="MASTER PICKS · PORTFOLIO"
-        title="大师的选股池"
-        description="查看大师股票池与我的自选池，跟踪组合结构、估值分位和区间表现，也可以让大师评价你的持仓。"
+        kicker={complianceMode ? 'WATCHLIST · PORTFOLIO' : 'MASTER PICKS · PORTFOLIO'}
+        title={complianceMode ? '我的自选股' : '大师的选股池'}
+        description={complianceMode
+          ? '管理你自己的自选股列表，查看行情、区间统计与持仓指标。合规模式不提供大师推荐池、AI 持仓点评或机构目标价。'
+          : '查看大师股票池与我的自选池，跟踪组合结构、估值分位和区间表现，也可以让大师评价你的持仓。'}
         actions={(
           <button
             type="button"
@@ -954,10 +991,16 @@ export default function StockPools() {
       <div className="sp-layout">
         {/* 左侧：池子列表 */}
         <div className="sp-side">
-          <div className="sp-tabs" role="tablist" aria-label="池子类型">
-            <button type="button" role="tab" className={poolTab === 'master' ? 'active' : ''} aria-selected={poolTab === 'master'} onClick={() => switchPoolTab('master')}>大师的股票池</button>
-            <button type="button" role="tab" className={poolTab === 'mine' ? 'active' : ''} aria-selected={poolTab === 'mine'} onClick={() => switchPoolTab('mine')}>我的股票池</button>
-          </div>
+          {complianceMode ? (
+            <div className="sp-tabs" role="tablist" aria-label="池子类型">
+              <button type="button" role="tab" className="active" aria-selected="true">我的自选股</button>
+            </div>
+          ) : (
+            <div className="sp-tabs" role="tablist" aria-label="池子类型">
+              <button type="button" role="tab" className={poolTab === 'master' ? 'active' : ''} aria-selected={poolTab === 'master'} onClick={() => switchPoolTab('master')}>大师的股票池</button>
+              <button type="button" role="tab" className={poolTab === 'mine' ? 'active' : ''} aria-selected={poolTab === 'mine'} onClick={() => switchPoolTab('mine')}>我的股票池</button>
+            </div>
+          )}
           {dayRed && (
             <button type="button" className="sp-flower" onClick={() => setFlowerOpen(true)} title="今日盈利，去捐朵小红花吧">
               <span className="sp-flower-ico" aria-hidden="true">🌸</span>
@@ -970,7 +1013,7 @@ export default function StockPools() {
               <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
               导入股票池
             </button>
-            {poolTab === 'master' ? (
+            {!complianceMode && (poolTab === 'master' ? (
               <button type="button" className="sp-new sp-new-ai" onClick={() => { setSearchOpen(true); setImportOpen(false); setReviewOpen(false); setError(''); }}>
                 <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
                 搜寻大师股票池
@@ -980,11 +1023,11 @@ export default function StockPools() {
                 <span className="sp-review-ico" aria-hidden="true">🙏</span>
                 求大师评价我的票
               </button>
-            )}
+            ))}
           </div>
 
           {pools.length === 0 && !importOpen && !searchOpen && !reviewOpen && (
-            <div className="sp-empty">{poolTab === 'mine' ? '还没有「我的股票池」，点上方「导入股票池」创建' : '还没有池子，导入或搜寻一个'}</div>
+            <div className="sp-empty">{complianceMode ? '还没有自选股，点上方「导入股票池」创建' : (poolTab === 'mine' ? '还没有「我的股票池」，点上方「导入股票池」创建' : '还没有池子，导入或搜寻一个')}</div>
           )}
 
           {pools.map((p) => {
@@ -1011,7 +1054,7 @@ export default function StockPools() {
 
         {/* 右侧：池子详情 */}
         <div className="sp-main">
-          {reviewOpen && (
+          {!complianceMode && reviewOpen && (
             <div className="sp-review">
               <div className="sp-review-head">
                 <div className="sp-review-pool">
@@ -1052,6 +1095,7 @@ export default function StockPools() {
                     <div className="sp-review-summary">{renderInline(reviewResult.summary, 'svc-sum')}</div>
                   )}
                   <div className="sp-review-disclaimer">本内容由 AI 生成，仅供学习交流与娱乐参考，不构成任何投资建议或意见，据此操作风险自负。</div>
+                  <RewardButton />
                 </div>
               )}
             </div>
@@ -1090,7 +1134,7 @@ export default function StockPools() {
                 </div>
               </div>
 
-              <div className="sp-disclaimer">⚠ 预置池按公开资料整理、可能不完整或过时；统计按当前池内股票回溯，未考虑期间调仓。数据来自公开行情，仅供学习参考，不构成投资建议。</div>
+              <div className="sp-disclaimer">{complianceMode ? '⚠ 仅展示你导入的自选股与公开行情计算，不提供个股推荐、目标价或交易建议。' : '⚠ 预置池按公开资料整理、可能不完整或过时；统计按当前池内股票回溯，未考虑期间调仓。数据来自公开行情，仅供学习参考，不构成投资建议。'}</div>
 
               {loading && (
                 <div className="sp-loading">
@@ -1226,8 +1270,8 @@ export default function StockPools() {
                             <td {...columnMeta('name')} data-label="名称"><span className="sp-name">{s.name || '—'}</span></td>
                             <td {...columnMeta('price')} data-label="现价">{s.price != null ? s.price.toFixed(2) : '—'}</td>
                             <td {...columnMeta('ret')} data-label="区间涨幅" className={`${columnMeta('ret').className || ''} ${s.ret >= 0 ? 'up' : 'down'}`.trim()}>{s.ret != null ? fmtPct(s.ret) : '—'}</td>
-                            {isCambrian && (() => {
-                              const lv = (active.levels && active.levels[s.code]) || {};
+                            {showLevelColumns && (() => {
+                              const lv = (detail?.levels && detail.levels[s.code]) || {};
                               return (
                                 <>
                                   <td {...columnMeta('lvEntry')} className={`mono ${columnMeta('lvEntry').className || ''}`.trim()} data-label="入场价格">{fmtLevel(lv.entry)}</td>
@@ -1239,6 +1283,7 @@ export default function StockPools() {
                             })()}
                             <td {...columnMeta('histPct')} data-label="历史分位">{rangeChipCell(ranges[s.code], 'hist', () => setRangeDrawer({ code: s.code, name: s.name, r: ranges[s.code], type: 'hist' }))}</td>
                             <td {...columnMeta('yPct')} data-label="近一年分位">{rangeChipCell(ranges[s.code], 'year', () => setRangeDrawer({ code: s.code, name: s.name, r: ranges[s.code], type: 'year' }))}</td>
+                            {!complianceMode && (
                             <td {...columnMeta('rating')} data-label="机构评级">
   {s.code && isACode(s.code) ? (
     ratings[s.code] === undefined ? (
@@ -1258,7 +1303,8 @@ export default function StockPools() {
   ) : (
     <span className="sp-rating-na">—</span>
   )}
-</td>
+                            </td>
+                            )}
                             <td {...columnMeta('upDays')} data-label="上涨天数">{s.totalDays ? `${s.upDays} / ${s.totalDays}（${((s.upDays / s.totalDays) * 100).toFixed(0)}%）` : '—'}</td>
                             <td {...columnMeta('cost')} data-label="持仓价">
                               <input
@@ -1325,6 +1371,7 @@ export default function StockPools() {
                       );
                     })}
                   </ul>
+                  <RewardButton />
                 </>
               )}
             </div>
@@ -1394,7 +1441,7 @@ export default function StockPools() {
         const sdPoolCost = active.costs && active.costs[sd.code] != null ? active.costs[sd.code] : null;
         const sdEff = sdCost != null ? sdCost : sdPoolCost;
         const sdPnl = sdEff != null && sdEff > 0 && sd.price != null ? ((sd.price - sdEff) / sdEff) * 100 : null;
-        const sdLv = (active.levels && active.levels[sd.code]) || {};
+        const sdLv = (detail?.levels && detail.levels[sd.code]) || {};
         const sdRating = ratings[sd.code];
         return (
           <>
@@ -1424,7 +1471,7 @@ export default function StockPools() {
                   >从「{active.name}」移除</button>
                 )}
                 <dl className="sp-mdetail-grid">
-                  {isCambrian && (
+                  {showLevelColumns && (
                     <>
                       <div><dt>入场价格</dt><dd>{fmtLevel(sdLv.entry)}</dd></div>
                       <div><dt>重仓价格</dt><dd>{fmtLevel(sdLv.heavy)}</dd></div>
@@ -1440,6 +1487,7 @@ export default function StockPools() {
                     <dt>近一年分位</dt>
                     <dd>{rangeChipCell(ranges[sd.code], 'year', () => { setStockDetail(null); setRangeDrawer({ code: sd.code, name: sd.name, r: ranges[sd.code], type: 'year' }); })}</dd>
                   </div>
+                  {!complianceMode && (
                   <div>
                     <dt>机构评级</dt>
                     <dd>
@@ -1452,6 +1500,7 @@ export default function StockPools() {
                       ) : (<span className="sp-rating-na">—</span>)}
                     </dd>
                   </div>
+                  )}
                   <div><dt>上涨天数</dt><dd>{sd.totalDays ? `${sd.upDays} / ${sd.totalDays}（${((sd.upDays / sd.totalDays) * 100).toFixed(0)}%）` : '—'}</dd></div>
                   <div>
                     <dt>持仓价</dt>

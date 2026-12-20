@@ -104,6 +104,22 @@ think-tank/
 - 国内用户主要通过香港、台湾、日本、新加坡节点访问
 - 自动选择最近节点，降低延迟
 
+### 网站访问统计链路（2026-12-17）
+
+```text
+访客 → Cloudflare → Nginx（think_tank_combined 日志，CF-Connecting-IP）
+    → /var/log/think-tank/access.log（每日轮转，保留 120 天）
+    → /usr/local/bin/think-tank-web-stats（cron 每 5 分钟）
+    → /var/www/think-tank-stats/index.html
+    → /__stats/（HTTP Basic Auth + noindex + no-store）
+```
+
+- Nginx `map $http_cf_connecting_ip` 让日志优先记录真实访客 IP，Cloudflare 未提供该头时才回退 `$remote_addr`；日志同时含 Host、`$http_rsc` 与 `$http_next_router_prefetch`，便于只统计页面导航。
+- 统计脚本按北京时间聚合最近 90 天日志，统计今日/昨日浏览和访客、近 7/30 日汇总、14 天趋势、30 天每日明细、热门页面（保留 `?tab` 与 `?tool`）、来源、设备、浏览器。
+- 过滤规则：只接受站点域名的 GET 200 页面；排除 `/api/`、`/_next/`、静态资源、RSC/预取、隐藏文件、非白名单查询参数、爬虫与非浏览器 UA。访客按 IP + 浏览器类型 + 设备类型按日去重，不存储或展示原始 IP。
+- 权限：`/__stats/` 使用 `/etc/nginx/think-tank-stats.htpasswd` Basic Auth，仅 root 可读的明文凭据位于 `/root/.think-tank-stats-credentials`；响应禁止缓存与索引。
+- 运维文件归档：`deploy/think-tank-logging.conf`、`deploy/think-tank-web-stats.py`、`deploy/think-tank-logrotate`、`deploy/think-tank-stats.cron`。
+
 ## 数据流与缓存
 
 - Cloudflare Cache Rule `Static images and fonts`：头像、二维码、favicon、图片和字体边缘缓存 30 天、浏览器缓存 1 天。
@@ -399,3 +415,125 @@ consumeFree()
 - `FREE_LIMIT = 2`：每位未配置 Key 的访客前 2 次可用，第 3 次起被拦截。
 - 用户 Key 只保存在浏览器本地，随请求传给服务端即用即弃，不写数据库。
 - 服务端 `guardFreeDaily()` 的按 IP 每日免费总量仍是独立的防滥用兜底，不替代前端每位访客额度。
+- **会员模式优先级更高**：`MembershipProvider` 通过 `setMembershipGate()` 注册闸门后，`ensureAiReady()` 只检查登录态（未登录打开登录/测试登录），`consumeFree()` 直接放行，由服务端 `withMembershipRoute` 统一按积分扣减；完整版（会员关闭）继续使用上述 2 次免费 + BYOK 逻辑。
+
+## 合规模式架构（2026-12-17）
+
+```text
+COMPLIANCE_MODE
+    ↓（服务端环境变量，默认 0）
+RootLayout（dynamic，读取 isComplianceModeEnabled）
+    ├─ generateMetadata / JSON-LD / sitemap 切换
+    ├─ ComplianceModeProvider（客户端布尔值）
+    │    ├─ SidebarNav / MobileShell / FeatureHall / ToolboxTabs 过滤入口
+    │    ├─ page.js 渲染原组件：大师PK / BreakfastRoundtable / CrocodileFundamental / SupplyChainBottleneck
+    │    └─ MungerFinance / NavalAcademy / StockPools / IndustryCycleAnalysis 使用合规边界
+    └─ API 路由直接读取环境变量：合规分支 + 输入拦截 + 输出过滤
+```
+
+- 共享策略：`src/lib/compliancePolicy.mjs` 定义安全 Tab/工具箱白名单、`detectDirectAdviceRequest`（允许公司/代码研究，拦截买卖、目标价、仓位、收益预测、推荐）、`hasActionableInvestmentAdvice`（输出兜底）、`COMPLIANCE_AI_RULES` 和固定拒绝文案。
+- 合规导航：`ask` 大师PK、`pools` 我的自选股、`breakfast` 巴菲特的早餐、`industry-cycle` 行业周期分析、`index-dewater` 上证指数脱水、`toolbox` 功能箱。功能箱保留 `fundamental`、`munger`、`naval`、`supply-chain` 四个 Tab；`zen`、`strategy-gallery` 不挂载。
+- 原交互保留：大师PK 使用原左侧大师选择、主持人/嘉宾逐条发言、追问和举手提问；巴菲特的早餐使用原 `BreakfastRoundtable`（新闻列表、圆桌、快速/深度、逐步展开）；基础面研究复用 `CrocodileFundamental`（历史、图表、追问），供应链复用 `SupplyChainBottleneck`（六步框架、结构地图、反证、核验节点）。合规模式通过组件内 `useComplianceMode()` 切换文案、隐藏评分/买卖价/候选卡。
+- 提示词与输出字段：
+  - `/api/chat` 注入 `COMPLIANCE_AI_RULES`；`/api/prompts` 的 `buildOpeningOnlyPrompt`、`buildOneSpeechPrompt`、`buildClosingOnlyPrompt`、`buildVerdictOnlyPrompt`、`buildFollowUpPrompt`、`buildChatPrompt`、`buildReplyPrompt` 在合规模式使用研究型 JSON 字段，不再输出 `stance`、`bullCount`、`bearCount`、`valuationNote`、`trapWarning`。
+  - `/api/breakfast` 使用 `COMPLIANCE_FRAMEWORK_STEPS` 与合规 prompt builders，过滤 `opportunities`、`action`、`pool` 等荐股字段。
+  - `/api/fundamental` 在合规模式走 `handleComplianceResearch`/`handleComplianceFollowup`：读取真实行情/财务快照与图表，输出 8 节事实研究报告 + 研究纪要 JSON，不含选股评分、买卖价、目标价；不引用券商评级分布或目标价。
+  - `/api/stock-choke` 在合规模式使用 `buildComplianceStockChokeMessages` / `normalizeComplianceStockChokeResult`：只输出产业链地图、卡点假设、支持线索、反证、核验节点与数据缺口；`candidates` 强制清空，检测到具体公司/股票代码/交易建议时返回 422 拦截。
+  - `/api/explain`、`/api/context`、`/api/match-masters` 为大师PK继续提供解释、快照与选角；`/api/industry-cycle` 强制中性；`/api/munger`、`/api/naval/ask` 使用中性身份。
+- 隐藏四模块：大师实盘联赛、缠中说禅、选股策略大赏、跟踪大师动态的前端入口不渲染；源码和完整版逻辑保留，`COMPLIANCE_MODE=0` 恢复；`/api/zen`、`/api/strategy-extract`、`/api/master-league*` 等仍返回 403，雷达 `analyze` 自动关闭，联赛 cron 返回 skipped。
+- 响应式实现：`page.js` 在大师PK tab 给主区加 `app-main-chat`，合规移动端通过 flex 计算剩余视口，`scrollHeight = clientHeight`；`ComplianceBanner` 通过 `complianceBannerDesc` / `complianceBannerDescMobile` 在桌面与移动端切换文案；基础面团队卡片在大屏/小屏均使用短名 + 角色。
+- 运行时切换：根布局和元数据为动态渲染，服务端 API 每次请求读取环境变量；同一构建重启容器修改 `COMPLIANCE_MODE` 即可切换。
+- SEO 与分享：合规模式 metadata、JSON-LD、sitemap 只保留安全研究能力；`/share/<id>` 返回不合规模式不可用提示并设置 noindex。
+- 小程序边界：`src/app/api/mini/*` 使用独立投教安全策略，不随 Web 开关变更。
+
+## 会员 / 积分 / 支付架构（2026-12-19）
+
+```text
+MembershipEntry（桌侧栏 / 移动 header）
+    ↓ 点击 / 402 积分不足 / 401 未登录事件
+MembershipProvider（AuthProvider 内）
+    ├─ /api/membership/status（余额、会员、流水、邀请、年度会员方案、功能价格）
+    ├─ membershipFetch（附加 Supabase Bearer 或测试账号 header）
+    │    ├─ 401 → open-auth / 测试模式 open-membership
+    │    ├─ 402 → open-membership（开通页 + 本次所需/当前余额）
+    │    └─ 成功响应 points → 实时更新余额
+    └─ MembershipModal（会员权益 / 开通续费 / 邀请好友 / 积分明细）
+
+服务端 AI 路由
+    ↓ 导出改为 withMembershipRoute(handlePost, resolveCharge)
+    ├─ resolveCharge：根据路由/body 推导 feature 与 chargeKey
+    ├─ getRequestUser：Supabase Bearer 或 MEMBERSHIP_TEST_MODE 下的 x-tt-test-user
+    ├─ consumeMembershipPoints：幂等扣点 / 每日免费 / 会员 BYOK 免扣 / 余额不足 402
+    ├─ handler(request)：原业务逻辑
+    ├─ 非 2xx → refundMembershipPoints（同一 chargeKey 不重复退款）
+    └─ 2xx → 完成邀请奖励、追加 points 字段
+```
+
+- 唯一配置源：`src/lib/membershipPlans.mjs`（年度会员、功能积分、新用户/邀请规则；积分不单独售卖，仅保留一个 98 元/年会员方案）。
+- 存储抽象：`src/lib/membershipStore.js`：测试模式本地 JSON `.data/membership-store.json`（互斥锁保证串行）；生产 Supabase service_role，RPC 原子完成开户、扣点、退款、订单开通、邀请奖励。
+- 支付：`src/lib/paymentProviders.js` 实现微信支付 v3 Native（RSA-SHA256 请求签名、平台证书回调验签、AES-256-GCM 解密）与支付宝当面付（RSA2 预下单签名、异步通知验签）；`/api/membership/pay/wechat/notify` 与 `/api/membership/pay/alipay/notify` 只做验签/金额校验/幂等开通。
+- 测试模式：`MEMBERSHIP_TEST_MODE=1` 强制本地存储并跳过真实支付；`POST /api/membership/orders/[id]/mock-pay` 才可用；生产必须设为 0，并且未配置商户参数时下单会返回 503 `PAYMENT_NOT_CONFIGURED`。
+- 防绕过：会员启用时旧 `/api/compliance/*` 研究接口返回 410；登录用户的收费 AI 路由走统一扣点包装；Master PK/早餐的多步调用共享 `chargeKey` 只扣一次；邀请月度上限在服务端执行。未登录请求不扣积分（保留 2 次免费体验 + BYOK，路由原有 IP/限流仍生效），`MembershipProvider` 仅在登录用户时注册 `membershipGate`。
+- BYOK：年度会员且自带 `aiConfig.apiKey` 时 `freeByok` 不扣积分；已登录非会员即使自带 Key 仍按积分扣减。未登录用户保留完整版 2 次免费体验 + BYOK 路径（不强制登录）。
+- 环境注入：`RootLayout` 读取 `isMembershipEnabled()` / `isMembershipTestMode()` 并注入 `ComplianceModeProvider`，前端不直接读服务端变量；测试模式与生产模式共用同一份构建。
+
+### 会员弹窗交互与登录引导
+
+- `MembershipModal` 打开时保存并把 `html/body` 的 `overflow` 设为 `hidden`，同时补偿滚动条宽度；`.overlay` 与 `.panel` 使用 `overscroll-behavior: contain`，只有弹窗面板内部可滚动；关闭时恢复原样式和背景滚动位置。
+- 会员权益首屏精简为一张年度会员卡 + 四条权益 + 折叠的功能积分表（`details` 默认关闭）；开通页在未登录时不预先展示登录框，支付按钮为“登录并下单”，点击后才出现“下单前请先登录”（测试模式输入测试账号，生产打开 AuthModal）。
+- 登录完成后通过 `pendingCheckout` 自动继续创建订单并展示二维码；不强制登录、不反复引导。
+- `MembershipEntry` 未登录文案为“会员中心 / 查看会员权益与积分方案”；移动端为“★ 会员”。
+
+## 纯赞助架构（2026-12-20 静态个人收款码）
+
+```text
+RootLayout
+    └─ SponsorWidget + SponsorProvider（桌面左侧栏问题反馈入口上方 / 移动端左下悬浮入口 + 全局赞助弹窗状态）
+          └─ SponsorModal（打开时锁定 html/body 滚动）
+                ├─ 说明文案：运营维护成本 + 感谢用户 + 无对价声明
+                ├─ 支付方式：微信支付 / 支付宝（无需登录）
+                ├─ 微信静态码：public/sponsor-wechat.jpg
+                └─ 支付宝静态码：public/sponsor-alipay.jpg
+```
+
+- 配置源：`src/lib/sponsorPlans.mjs` 定义参考金额 10/30/50/100 元、用途说明、感谢文案、无对价声明和两张收款码路径；前端不调用任何赞助订单接口。
+- 静态收款：`SponsorModal` 根据所选渠道直接展示个人经营收款码；用户扫码后在微信/支付宝付款页手动输入金额，页面不显示“已支付/已到账”，站长自行核对。
+- 资源替换：微信 `public/sponsor-wechat.jpg`、支付宝 `public/sponsor-alipay.jpg`；从用户提供的收款海报裁出二维码主体并保留白色静区，替换文件即可更新。
+- 前端交互：`SponsorProvider` 统一管理一个 `SponsorModal`；`SponsorWidget` 桌面端在左侧栏底部渲染（位于 ContactEntry 上方），移动端保留左下悬浮入口；`RewardButton` 结果打赏入口调用 `openSponsor('reward')`，不重复创建订单/弹窗。`SponsorModal` 打开时将 `body` 设为 fixed 并锁定 `html/body` overflow，关闭恢复原样式和 `scrollY`；移动端弹窗使用底部 sheet 并保持 `scrollWidth <= innerWidth`。
+- 与会员关系：赞助入口挂在根布局，不依赖 `MEMBERSHIP_ENABLED`；不产生会员、积分或积分流水。
+- 预留自动支付：`sponsorServer.js`、`sponsorStore.js`、`supabase/sponsor.sql` 与 `/api/sponsor/orders|pay` 路由保留，未来取得商户号后可切换为订单级动态二维码；当前静态模式不使用 `MEMBERSHIP_TEST_MODE`、商户密钥或 Supabase。
+
+## 问题反馈入口与合规总开关（2026-12-20）
+
+```text
+桌面侧栏底部 app-sidebar-foot
+    ├─ SponsorWidget（赞助本站，位于问题反馈上方）
+    └─ ContactEntry（问题反馈，替换原 MembershipEntry variant="sidebar"）
+          ├─ 点击 → createPortal 到 document.body
+          ├─ 个人微信二维码：NEXT_PUBLIC_QR_CODE_URL || /my-qr.jpg
+          └─ 关闭：按钮 / 点击遮罩 / Esc；支持新窗口打开
+```
+
+- `ContactEntry` 使用 CSS Module 复用站点暖金/墨色变量；位于 `SponsorWidget` 下方，入口两行文案为「问题反馈」「扫码反馈问题或建议」（副文案 9.5px 防截断）。弹层 z-index 2100，通过 `createPortal` 脱离侧栏 sticky/overflow 堆叠上下文，避免被主内容拦截点击。
+- 这是个人微信问题反馈入口，不是分享或赞助收款入口；分享功能保持下线，赞助二维码仍在左侧栏底部的 `SponsorWidget`。
+- 图片默认读取 `public/my-qr.jpg`，部署时可用构建参数 `NEXT_PUBLIC_QR_CODE_URL` 替换；移动端 `app-sidebar` 隐藏，因此该入口只在桌面端显示。
+- 合规总开关继续使用服务端环境变量 `COMPLIANCE_MODE`（`0` 完整版、`1` 合规版），前端无控制组件；`src/lib/complianceMode.js` 每次读取服务端变量，根布局和 API 均在请求时按开关切换。同一构建可用不同环境变量启动 3210（合规）/3211（完整版）验证。
+- 线上部署保持 `COMPLIANCE_MODE=0`，未来切换只需改 `/opt/think-tank/.env.production` 并 `docker compose up -d`，无需重新构建。
+- 赞助收款码当前使用 `public/sponsor-wechat.jpg` 与 `public/sponsor-alipay.jpg` 静态图片；微信 Native / 支付宝当面付动态二维码接口保留在 `sponsorServer.js` 作为未来商户模式预留，当前前端未调用。
+
+## 体验优化与选股池白名单（2026-12-20）
+
+- 动态模块加载：`page.js` 的 `ModuleLoading` 改为 `Dice3D size=54 spinning` +「正在加载模块…」；功能箱内 MungerFinance、ZenShortTerm、NavalAcademy、SupplyChainBottleneck、IndustryCycleAnalysis 的分析 loading 也统一使用 `Dice3D`，不再出现纯文字或其它 loading 图标。
+- 价位数据隔离：`PRESET_POOLS` 只保留公开池信息；寒武纪鱼池的四档价位移至 `src/lib/masterPoolLevels.server.mjs`，该模块只被 `/api/pools` 服务端导入，不进入客户端 bundle。
+- 白名单判定：`src/lib/featureAccessPolicy.mjs` 提供默认白名单 `zhh0551@gmail.com`、`FEATURE_WHITELIST_POOL_LEVELS` 环境变量和 `feature_access_whitelist` 数据库邮箱解析；`src/lib/featureAccess.js` 通过 `getRequestUser` 验证 Supabase Bearer 登录态，默认/环境变量命中直接放行，否则查询 Supabase service_role 白名单表（60 秒缓存）。`/api/pools` 仅对 `poolId=pool_cambrian` 且白名单命中的请求附加 `result.levels`，其余请求无 `levels`。
+- 前端选股池：`StockPools` 通过 `membershipAuthHeaders()` 附带登录态请求 `/api/pools`；页面只在 `detail.levels` 存在时渲染四档价位列和移动端详情。寒武纪鱼池跳过 localStorage 行情缓存，登录/退出触发强制重取，防止白名单数据在同一浏览器跨账号复用。
+- `supabase/feature_access.sql` 创建 `feature_access_whitelist` 表并 seed 默认邮箱；RLS 开启，anon/authenticated 无权限，服务端 service_role 可读写。白名单邮箱和价位数据不出现在前端 bundle。
+- 结果打赏：`SponsorProvider` 挂载单一 `SponsorModal`；`RewardButton` 在各大分析结果底部居中渲染（纵向排列：上方「♥ 打赏支持」按钮，下方「如果这个结果对你有帮助」文案）；`mode='reward'` 时弹窗标题为「打赏支持本站」，但收款码、说明和免责声明与赞助入口完全相同。大师PK 用 `resultOutputComplete` 等待流式/逐字输出结束，早餐等待所有 follow-up 结束，纳瓦尔/指数脱水等待 loading 结束，避免内容未出完就展示打赏。
+
+## 缠中说禅与大师实盘联赛访问控制（2026-12-20）
+
+- `FeatureAccessProvider` 位于根布局，使用浏览器 Supabase session 请求 `GET /api/features/access`；接口通过 `getRequestUser` 验证登录态并返回 `pool_levels / zen_short / master_league` 的布尔可见性，不返回邮箱或白名单配置。
+- `SidebarNav`、`MobileShell`、`FeatureHall` 在完整版下按 `features.master_league` 隐藏大师实盘联赛；`ToolboxTabs` 按 `features.zen_short` 隐藏缠中说禅；`page.js` 在 URL 深链、切换 Tab 和登录态变化时执行同样的回退/收回逻辑，并在渲染层再次门控 `MasterLeague` / `ZenShortTerm`。
+- 服务端 API：`/api/zen`、`/api/master-league`、`/api/master-league/commentary`（GET）、`/api/master-league/tools` 调用 `canAccessFeatureForRequest` 校验白名单；合规模式优先返回自己的 403 拦截。`MasterLeague`、`ZenShortTerm` 请求带 `membershipAuthHeaders()`，确保服务端能识别登录邮箱。
+- 内部任务：`masterLeagueDecisionJob`、`masterLeagueCommentaryJob`、`/api/master-league/agent` 拉取 `/api/master-league` 时附带 `x-master-league-internal`；生产值来自 `CRON_SECRET`，非生产为 `local`，`/api/master-league` 对内部任务放行，从而不破坏收盘任务。
+- 配置：`supabase/feature_access.sql` 增加 `zen_short`、`master_league` 默认行；`.env.example` / `.env.local` 增加两个服务端白名单变量。合规模式下这两个功能仍对所有账号隐藏并由 API 拦截。

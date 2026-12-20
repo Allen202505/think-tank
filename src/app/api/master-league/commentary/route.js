@@ -8,6 +8,9 @@ import { COMMENT_LIMITS, readCommentaryCache } from '../../../../lib/masterLeagu
 import { loadCommentaryFromDb } from '../../../../lib/masterLeagueCommentaryDb.js';
 import { runCommentaryJob, todayShanghai } from '../../../../lib/masterLeagueCommentaryJob.js';
 import { getClientIp, limitResponse, rateLimit } from '../../../../lib/rateLimit';
+import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../../lib/complianceMode';
+import { FEATURE_KEYS, canAccessFeatureForRequest, featureBlockedResponse } from '../../../../lib/featureAccess.js';
+import { isMasterLeagueInternalRequest } from '../../../../lib/masterLeagueInternalAuth.mjs';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -32,8 +35,12 @@ function withTimeout(promise, ms = 5000) {
 }
 
 export async function GET(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('大师联赛互评');
   const limited = rateLimit(`master-league-commentary:${getClientIp(request)}`, { limit: 90, windowMs: 60000 });
   if (!limited.ok) return limitResponse(limited.retryAfter);
+  if (!isMasterLeagueInternalRequest(request) && !(await canAccessFeatureForRequest(request, FEATURE_KEYS.MASTER_LEAGUE))) {
+    return featureBlockedResponse('大师实盘联赛');
+  }
 
   const { searchParams } = new URL(request.url);
   const date = searchParams.get('date') || todayShanghai();
@@ -66,6 +73,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  if (isComplianceModeEnabled()) return complianceBlockedResponse('大师联赛互评生成');
   if (!authorizeCronOrAdmin(request)) {
     return jsonResponse({ ok: false, error: '未授权：生产环境需配置 MASTER_LEAGUE_AGENT_TOKEN 并带 x-agent-token' }, 401);
   }

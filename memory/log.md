@@ -1,5 +1,352 @@
 # 决策记录
 
+## 2026-12-20 · 侧栏赞助与问题反馈调整顺序，联系入口改为问题反馈文案
+
+**背景**：用户截图要求把「问题反馈」入口放到「赞助本站」下方，并把文案改为标题「问题反馈」、副标题「扫码反馈问题或建议」。
+
+**改动**：
+- `src/app/page.js`：交换 `app-sidebar-foot` 内两个入口的顺序，`SponsorWidget variant="sidebar"` 在上，`ContactEntry` 在下。
+- `src/components/ContactEntry.js`：入口主文案改为「问题反馈」、副文案改为「扫码反馈问题或建议」；同步更新按钮 title、二维码弹层标题/aria-label/alt/提示文案为问题反馈语境。
+- `src/components/ContactEntry.module.css`：副文案字号由 10px 调为 9.5px，避免 170px 侧栏中「扫码反馈问题或建议」出现 1px 省略截断；更新文件注释。
+- 同步更新 `README.md`、`DEPLOY.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md`。
+
+**验证**：
+- 浏览器实测 `/tmp/sidebar-feedback-entry-check.mjs` 通过：桌面 1440×900 下赞助本站位于问题反馈上方（间距 10px），入口显示「问题反馈 / 扫码反馈问题或建议」且不截断；点击打开「问题反馈」二维码弹层，`/my-qr.jpg` 加载成功（naturalWidth 1074），`Esc` 可关闭；移动端 390×844 无横向溢出且保留左下角赞助悬浮入口；控制台错误 0。
+- `npm test`：**169/169 通过**。
+- `npm run build`：首次被 Next.js 16.4.3 安全升级提示中断，重试后通过；保留既有 4 条 warning 与安全升级提醒。
+- `git diff --check`：通过。
+
+**影响范围**：桌面左侧栏底部入口顺序、ContactEntry 文案与二维码弹层文案、窄侧栏副文案字号；不改变赞助弹窗/收款码、打赏逻辑、个人微信二维码资源、会员/积分、功能白名单、合规开关和线上部署状态。
+## 2026-12-20 · 调整结果打赏为居中展示，提示文案移到按钮下方
+
+**背景**：用户截图反馈结果底部的打赏区靠右展示、提示文案在按钮左侧，要求整体居中，并把「如果这个结果对你有帮助」放到打赏按钮下方。
+
+**改动**：
+- `src/components/RewardButton.js`：调整 DOM 顺序为打赏按钮在前、提示文案在后。
+- `src/components/RewardButton.module.css`：`.row` 改为纵向 flex 居中（`flex-direction: column; align-items: center; justify-content: center`），按钮与文案间距桌面 6px、移动端 5px；`.hint` 居中显示；移除移动端原有的 `justify-content: flex-start`。
+- 同步更新 `memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md`。
+
+**验证**：
+- 浏览器实测 `/tmp/reward-center-check.mjs` 通过：1440×900 与 390×844 下，打赏按钮与提示文案均与结果列水平居中（中心点偏差 ≤2px），文案位于按钮下方（桌面间距 6px、移动端 5px），无横向溢出，控制台错误 0。
+- `npm test`：**169/169 通过**。
+- `npm run build`：通过（保留既有 warning）。
+- `git diff --check`：通过。
+
+**影响范围**：结果底部打赏区（`RewardButton`）的布局与 DOM 顺序；不改变打赏完成态展示时机、弹窗内容/收款码、赞助入口、会员/积分、功能白名单、合规开关和线上部署状态。
+## 2026-12-20 · 赞助入口并入左侧栏底部，结果打赏改为完整输出后显示
+
+**背景**：用户反馈两处体验问题：① 桌面端「赞助本站」仍悬浮在侧栏外侧，位置不对，应放到左下角「加微联系」同一区域；② 结果底部的「如果这个结果对你有帮助 / 打赏支持」在流式/逐字输出尚未完成时就提前出现，应在结果完整输出结束后再展示。
+
+**改动**：
+- 赞助入口位置：`SponsorWidget` 新增 `variant="sidebar"`，渲染与「加微联系」同风格的侧栏底部卡片（♥ 赞助本站 / 支持网站运营维护）；`src/app/page.js` 在 `app-sidebar-foot` 内 `<ContactEntry />` 正下方挂载。`Sponsor.module.css` 新增 `.sidebarEntry` 样式，桌面端 `.fab` 默认 `display: none`，仅 `max-width: 900px` 移动端保留左下角导航上方悬浮按钮（≤640px 为圆形图标按钮）。`ContactEntry.module.css` 移除重复的 `margin-bottom`，由父级 gap 控制间距。
+- 打赏展示时机：`page.js` 新增 `resultOutputComplete`（要求 `result` 存在、非 `loading`/`loadingFollowUp`，流式模式要求 `!currentBlock && sequence.length > 0 && completedBlocks.length >= sequence.length`，预加载/追问模式要求 `!currentBlockFromRounds && revealStepLegacy >= blocksFromRounds.length`），大师PK 底部打赏改为 `{resultOutputComplete && <RewardButton />}`。
+- 其余模块补齐完成态门控：`BreakfastRoundtable` 仅在某轮 `status === 'done'` 且无追问 loading 时显示打赏；`NavalAcademy` 每日知识点要求 `!viewLoading && !genLoading`，问答区保持 `!askLoading`；`IndexDewater` 改为 `result && !loading`；基础面、芒格、缠中说禅、供应链、行业周期、选股池、策略提取原本已在 `result && !loading` 块内渲染，无需额外改动。
+- 文档：`README.md`、`DEPLOY.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md` 同步入口位置与打赏展示时机。
+
+**验证**：
+- 浏览器自动化检查 `/tmp/placement-and-reward-timing-check.mjs` 通过：1440px 桌面端赞助卡片位于左侧栏内、`ContactEntry` 正下方，旧悬浮按钮隐藏；390px 移动端保留左下角悬浮按钮；大师PK 模拟长文本流式/逐字输出期间（`.caret` 可见）不存在打赏条，输出完成后才出现，点击打开「打赏支持本站」弹窗；控制台错误 0。
+- `npm test`：**169/169 通过**。
+- `npm run build`：首次被 Next.js 16.4.3 安全升级提示中断，重试后通过；保留 2 条 `pdf.worker.mjs` warning、2 条本地 JSON store 动态文件 tracing warning 与 Next.js 安全升级提醒。
+
+**影响范围**：桌面侧栏底部入口布局、移动端悬浮赞助入口、各分析结果底部打赏按钮的展示时机与相关文档；不改变赞助弹窗内容/收款码、免费额度、会员/积分主流程、功能白名单、合规开关和线上部署状态。
+## 2026-12-20 · 缠中说禅看短线与大师实盘联赛改为白名单可见
+
+**背景**：用户要求「缠中说禅看短线」和「大师实盘联赛」也只对自己（`zhh0551@gmail.com`）可见，其他用户不能看到入口，也不能通过接口或深链绕过。
+
+**改动**：
+- 白名单策略：`featureAccessPolicy.mjs` 新增 `zen_short`、`master_league` 两个 feature_key，默认白名单均为 `zhh0551@gmail.com`；支持 `FEATURE_WHITELIST_ZEN_SHORT`、`FEATURE_WHITELIST_MASTER_LEAGUE` 和 Supabase `feature_access_whitelist` 表。
+- 可见性接口：新增 `GET /api/features/access`，仅返回 `{pool_levels, zen_short, master_league}` 布尔值，不返回白名单邮箱；新增 `FeatureAccessProvider` 管理登录态变化与权限刷新。
+- 前端门控：`SidebarNav`、`MobileShell`、`FeatureHall` 隐藏大师实盘联赛；`ToolboxTabs` 隐藏缠中说禅；`page.js` 对 `?tab=master-league`、`?tab=toolbox&tool=zen` 深链做回退，并在登录/退出时自动收回页面；`MasterLeague` / `ZenShortTerm` 渲染再次门控。
+- API 保护：`/api/zen`、`/api/master-league`（GET）、`/api/master-league/commentary`（GET）、`/api/master-league/tools` 增加白名单校验，未授权返回 `403 FEATURE_NOT_AVAILABLE`；合规模式仍优先拦截。
+- 客户端请求：`MasterLeague`、`ZenShortTerm` 调用 API 时通过 `membershipAuthHeaders()` 附带 Supabase 登录态；大师联赛内部任务通过 `src/lib/masterLeagueInternalAuth.mjs` 的 `x-master-league-internal` 头访问数据（生产使用 `CRON_SECRET`，非生产为 `local`），避免破坏收盘决策/互评任务。
+- SQL/配置：`supabase/feature_access.sql` 增加 `zen_short`、`master_league` 的默认邮箱 seed；`.env.example` / `.env.local` 增加对应服务端变量；文档同步更新。
+
+**验证**：
+- `npm test`：**169/169 通过**（`scripts/feature-access.test.mjs` 5 项，覆盖三个 feature_key、功能访问 map、内部任务凭据、选股池匿名/白名单分支）。
+- `npm run build`：通过（修复 `FEATURE_KEYS` 导出后构建成功；保留既有 4 条 warning）。
+- API：3210 匿名 `/api/features/access` 三项 false，`/api/zen`、`/api/master-league`、`/api/master-league/commentary` 均 403；3212 模拟白名单用户 access 三项 true，`/api/zen` 空请求 400（已过权限门），`/api/master-league` 与 commentary 均 200。
+- 浏览器：匿名侧栏/功能箱/移动端功能大厅不出现两个入口，两个深链均回退；模拟白名单用户可见两个入口并成功打开缠中说禅和大师实盘联赛页面；控制台错误 0。
+- 静态安全：`.next/static` 不含 `zhh0551@gmail.com` 与受限价位数据；真实生产账号登录仍需上线后用 `zhh0551@gmail.com` 实测确认。
+
+**影响范围**：大师实盘联赛与缠中说禅的前端入口、深链、服务端 API、登录态鉴权和内部任务请求；不改变合规模式优先隐藏/拦截策略，不改变赞助、选股池四档价位白名单和会员入口逻辑。
+## 2026-12-20 · 优化功能箱骰子加载、选股池价位白名单、结果打赏与左下角赞助
+
+**背景**：用户提出四项体验优化：① 功能箱切换 Tab 的模块加载不要显示「更新模块」文字，要统一摇骰子；② 大师的选股池中入场/重仓/两次止盈价格只对登录邮箱 `zhh0551@gmail.com` 可见，白名单放后端、前端不可见；③ 赞助入口移到左下角，并在每处结果底部增加复用同一模块的打赏；④ 修正「加微联系」文字截断。
+
+**改动**：
+- 加载动效：`page.js` 的 `ModuleLoading` 改为 `Dice3D size=54 spinning` +「正在加载模块…」；MungerFinance、ZenShortTerm、NavalAcademy、SupplyChainBottleneck、IndustryCycleAnalysis 的分析 loading 也统一改用 Dice3D。
+- 价位数据隔离：从 `src/data/masterPools.js` 移除 `levels`，迁到仅服务端读取的 `src/lib/masterPoolLevels.server.mjs`；`StockPools` 改为读取 `/api/pools` 返回的 `detail.levels`，不再从 `active.levels` 取数。
+- 后端白名单：新增 `src/lib/featureAccessPolicy.mjs`（默认 `zhh0551@gmail.com`、环境变量/数据库解析）、`src/lib/featureAccess.js`（Supabase Bearer 身份校验 + 白名单判定 + 60 秒缓存）、`supabase/feature_access.sql`（`feature_access_whitelist` 表、RLS、service_role 权限与默认邮箱 seed）。`/api/pools` 接收 `poolId`，仅对 `pool_cambrian` 的白名单登录用户返回 `result.levels`；匿名/非白名单/未登录响应无 `levels`。
+- 前端安全：`StockPools` 请求 `/api/pools` 时通过 `membershipAuthHeaders()` 携带 Supabase 登录态；只有接口返回 `levels` 才展示四档价位列与详情。寒武纪鱼池跳过 localStorage 行情缓存，登录/退出重新拉取，防止同浏览器跨账号读取缓存。
+- 全局赞助/打赏：新增 `SponsorProvider`（单一 `SponsorModal` 状态）、`RewardButton`；`SponsorWidget` 改为仅负责左下角入口，`SponsorModal` 支持 `sponsor`/`reward` 两种标题文案但复用同一静态收款码与说明。结果底部打赏覆盖大师PK、早餐、基础面、芒格、缠中说禅、纳瓦尔、供应链、行业周期、选股池结果/大师评价、指数脱水、策略提取。
+- 位置与文案：赞助浮窗从右下角移至左下角（桌面按侧栏宽度/居中容器计算偏移，移动端导航上方）；ContactEntry 副文案缩短为「扫码添加我的微信」，避免 170px 侧栏截断。
+- 配置与文档：`.env.example` 增加 `FEATURE_WHITELIST_POOL_LEVELS`（服务端变量，无 NEXT_PUBLIC_）；`.env.local` 配置默认邮箱；`README.md`、`DEPLOY.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md` 同步。
+
+**验证**：
+- `npm test`：**167/167 通过**（新增 `scripts/feature-access.test.mjs` 3 项：白名单默认/环境变量/数据库解析、客户端数据不含 levels、匿名/白名单 helper 分支）。
+- `npm run build`：首次被 Next.js 16.4.3 安全升级提示中断，重试后通过；保留 2 条 `pdf.worker.mjs` warning、2 条本地 JSON store tracing warning 与安全升级提醒。
+- API/静态检查：匿名 `POST /api/pools {poolId:"pool_cambrian"}` 返回 `ok:true` 且无 `levels`；`.next/static` 中不存在 `zhh0551@gmail.com` 与受限价位数据。
+- 浏览器实测（1440×900）：左下角赞助按钮不遮侧栏控制区；加微文案完整；功能箱延迟 chunk 加载显示骰子而非「更新模块」；匿名选股池四档价位列不显示；结果底部「打赏支持」按钮打开「打赏支持本站」弹窗并复用微信收款码。
+- 移动端 390×844：左下角赞助按钮位于底部导航上方、无横向溢出；ContactEntry 不截断。未使用真实生产账号 `zhh0551@gmail.com` 登录验证，白名单登录分支由单测注入用户覆盖，建议上线前用该邮箱实登确认。
+
+**影响范围**：前端加载态、选股池价位的接口与渲染、功能白名单配置、赞助入口位置、全部主要分析结果底部打赏、ContactEntry 文案与相关文档；不改变免费额度、会员/积分主流程、合规开关和线上部署状态。
+## 2026-12-20 · 修正本地默认模式：3210 切回完整版，线上维持老版本
+
+**背景**：用户刷新 `localhost:3210` 后发现仍显示合规版本，明确要求这次更新后线上继续保持老版本，不能默认启用合规模式。
+
+**改动**：
+- 调整本地 `.env.local` 默认值：`COMPLIANCE_MODE=0`、`MEMBERSHIP_ENABLED=0`、`MEMBERSHIP_TEST_MODE=0`；本地 3210 重启后运行完整版，保留原导航、大师实盘联赛、完整版功能箱，并继续显示「加微联系」和静态赞助收款码。
+- 合规模式仍保留服务端开关 `COMPLIANCE_MODE=1`，但只作为临时/后端配置使用，不再作为本地默认；需要测试合规版时用环境变量覆盖另开端口启动，不修改 `.env.local` 默认值。
+- 线上部署策略不变：生产 `.env.production` 保持 `COMPLIANCE_MODE=0`，会员入口按 `MEMBERSHIP_ENABLED` 显式控制，本次不部署合规版。
+- 同步更新 `README.md`、`memory/project.md`、`memory/QA.md` 的本地默认说明与验证命令。
+
+**验证**：
+- `http://localhost:3210/api/compliance/status` 返回 `{enabled:false, mode:"full"}`；首页侧栏显示完整版「大师实盘联赛」等入口，不显示合规横幅。
+- 浏览器实测 3210：完整版导航正常，「加微联系」入口可见，右下角赞助弹窗显示 `/sponsor-wechat.jpg` 静态收款码。
+- 既有 `npm test` 164/164 与构建结果保持通过；本轮只调整本地环境默认值和文档，不改变代码逻辑。
+
+**影响范围**：本地测试默认行为、文档与验证口径；线上未部署。未来切换合规版仍通过后端 `COMPLIANCE_MODE=1` 控制。
+## 2026-12-20 · 赞助本站切换为个人微信/支付宝收款码，补充运维说明与感谢文案
+
+**背景**：用户提供了自己的微信收款码和支付宝收款码，要求直接用于「赞助本站」功能，并补充说明赞助用于网站经营维护、覆盖运行成本，同时向用户表达感谢。
+
+**改动**：
+- 收款码资源：从用户提供的两张收款海报中裁出二维码主体并保留白色静区，保存为 `public/sponsor-wechat.jpg`（412×412）与 `public/sponsor-alipay.jpg`（614×614）；替换文件即可更新收款码。
+- 赞助弹窗：`SponsorModal.js` 从动态订单/模拟支付流程切换为静态个人收款码模式：微信/支付宝切换、参考金额 10/30/50/100 元、扫码后手动输入金额提示；不再调用 `/api/sponsor/*`，不显示“已支付/已到账”，不产生会员/积分。
+- 文案：`src/lib/sponsorPlans.mjs` 增加 `SPONSOR_PURPOSE`（服务器/域名/数据接口/日常运营维护、覆盖持续运行成本）、`SPONSOR_THANKS`（感谢信任支持与每一位使用、反馈和建议的用户）、`SPONSOR_DISCLOSURE`（纯自愿，不提供会员/积分/专属内容/投资回报）和 `SPONSOR_PAYMENT_QR` 映射。
+- 样式：`Sponsor.module.css` 重做为桌面双栏说明 + 收款码卡片、移动端单栏底部 sheet；保留滚动锁、移动端底部导航避让和原有右下角入口。
+- 边界：动态微信 Native / 支付宝当面付订单接口、`sponsorStore`、`sponsorServer` 与 `supabase/sponsor.sql` 保留在代码中，供未来申请商户号后启用；当前静态模式不使用这些接口、商户密钥或 Supabase。
+- 文档同步：`.env.example`、`README.md`、`DEPLOY.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md`、`memory/log.md` 更新为当前静态收款码方案。
+
+**验证**：
+- 新增/更新 `scripts/sponsor.test.mjs`：校验用途/感谢/免责声明、QR 路径映射与两张图片文件存在；后端预留接口 5 项仍全部通过。
+- `npm test`：**164/164 通过**；`npm run build` 首次被 Next.js 16.4.3 安全升级提示中断，重试后通过（保留 2 条 `pdf.worker.mjs` warning、2 条本地 JSON store tracing warning 与安全升级提醒）。
+- 浏览器实测（1440×900）：打开右下角「赞助维护」→ 显示运营维护说明、感谢文案和免责声明；默认微信收款码 `/sponsor-wechat.jpg` 加载成功，切换支付宝后 `/sponsor-alipay.jpg` 加载成功；图片渲染尺寸 ≥180×180，二维码可清晰扫描；全程无 `/api/sponsor/*` 请求，控制台错误 0。
+- 浏览器实测（390×844）：弹窗为底部 sheet，内容完整、无横向溢出，微信收款码正常显示；`Esc` 关闭和滚动锁正常；完整版 3211 同样显示静态收款码。
+
+**影响范围**：赞助弹窗前端 UI、文案与图片资源；不再执行赞助订单/模拟支付接口，不改变会员、积分、合规开关、加微联系和原有功能。个人收款码无法自动核销到账，站长需在微信/支付宝自行核对；个人收款码使用需遵守支付平台规则及税务/退款要求。
+## 2026-12-20 · 恢复侧栏「加微联系」入口，确认后端合规开关与赞助二维码方案
+
+**背景**：用户截图指出桌面左侧栏底部的「会员中心」位置，要求恢复之前的个人微信联系入口；同时确认合规版本只通过后端开关控制、线上暂时维持原完整版，并询问赞助收款二维码是否需要自己提供。
+
+**改动**：
+- 新增 `src/components/ContactEntry.js` 与 `ContactEntry.module.css`：桌面侧栏底部原会员中心位置改为「加微联系」两行入口（微信图标 + 扫码添加 · 反馈与交流），点击通过 `createPortal` 在 `document.body` 打开个人微信二维码弹层，默认读取 `public/my-qr.jpg`，可用 `NEXT_PUBLIC_QR_CODE_URL` 覆盖；支持关闭按钮、点击空白处、`Esc` 和「新窗口打开」。
+- 弹层使用 Portal 放在顶层，修复了初版放在 sticky/overflow 侧栏内被主内容拦截点击的问题；`src/app/page.js` 桌面侧栏移除 `MembershipEntry` 接线，改为 `ContactEntry`。移动端仍沿用原有底部导航/顶部入口，不显示桌面侧栏入口。
+- 合规开关继续使用既有服务端环境变量 `COMPLIANCE_MODE`（`0` 完整版、`1` 合规版），不新增前端切换按钮；线上保持 `0`，未来修改 `/opt/think-tank/.env.production` 后 `docker compose up -d` 即可切换。补充 `scripts/compliance-mode.test.mjs` 的服务端开关单测。
+- 赞助功能不改为静态收款码：文档明确当前由微信支付 v3 Native / 支付宝当面付按订单动态生成二维码，不需要站长提供收款二维码图片；真实上线需要商户参数、HTTPS 回调域名与 `supabase/sponsor.sql`。若未来改用个人静态码，系统无法自动确认到账。
+- 文档同步：`.env.example`、`README.md`、`DEPLOY.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md`、`memory/log.md`。原本「微信入口已下线」的历史说明改为「分享入口保持下线，个人微信联系入口于 2026-12-20 单独恢复」。
+
+**验证**：
+- `npm test`：**164/164 通过**（原 163 + 合规总开关单测 1）；`node --test scripts/compliance-mode.test.mjs` 10/10 通过。
+- `npm run build`：首次被 Next.js 16.4.3 安全升级提示中断，重试后通过；保留 2 条既有 `pdf.worker.mjs` warning、2 条本地 JSON store 动态文件 tracing warning 与 Next.js 安全升级提醒。
+- 浏览器实测（1440×900，3210 合规模式）：侧栏原位置显示「加微联系」，点击后 Portal 弹层正常显示个人微信二维码（`/my-qr.jpg`，naturalWidth > 0），关闭按钮、`Esc`、点击空白处均可关闭；页面主内容不会拦截弹层点击；控制台错误 0。
+- 同一构建分别启动 3210（`COMPLIANCE_MODE=1`）和 3211（`COMPLIANCE_MODE=0`）：`/api/compliance/status` 分别返回 `compliance` / `full`；3211 保留完整版导航，同时「加微联系」入口可见。
+- 移动端 390×844 回归：`scrollWidth <= innerWidth`，无横向溢出；赞助入口仍在底部导航上方。赞助流程回归通过（创建订单、测试模拟支付、会员/积分不变、滚动锁）。
+
+**影响范围**：桌面侧栏底部入口、个人微信二维码弹层、合规环境变量的测试与文档；不恢复分享能力，不改变会员/积分/赞助数据、完整版/合规版核心业务逻辑和线上部署。真实微信/支付宝赞助实扣仍待商户参数配置后验证。
+## 2026-12-19 · 新增纯赞助功能：右下角入口、微信/支付宝与测试模拟支付
+
+**背景**：用户不再推进积分购买，改为做一个纯自愿的赞助功能，入口放在网站右下角，明确说明用于维护网站运行；同时确认当前新用户免费体验口径。
+
+**改动**：
+- 方案配置：新增 `src/lib/sponsorPlans.mjs`，固定预设 10 / 30 / 50 / 100 元、允许 1–500 元自定义；统一用途文案为“服务器、域名、数据接口和日常维护；纯自愿支持，不提供会员、积分、专属内容或投资回报”。
+- 存储/服务端：新增 `src/lib/sponsorStore.js`、`src/lib/sponsorServer.js` 与 `supabase/sponsor.sql`。赞助订单独立存储（测试 `.data/sponsor-store.json`，生产 Supabase `sponsor_orders`），表与 `sponsor_complete_order` RPC 仅 service_role 可操作；赞助不读写会员账户、不开会员、不发积分、不写积分流水。
+- 支付接口：新增 `POST /api/sponsor/orders`、`GET /api/sponsor/orders/[id]`、`POST /api/sponsor/orders/[id]/mock-pay`（仅测试模式）、`POST /api/sponsor/pay/wechat/notify`、`POST /api/sponsor/pay/alipay/notify`。复用现有微信支付 v3 Native / 支付宝当面付签名、验签、AES-GCM 解密和金额/渠道校验；订单幂等。
+- 前端：新增 `SponsorWidget.js`、`SponsorModal.js`、`Sponsor.module.css`，在 `src/app/layout.js` 根布局挂载，所有页面/路由右下角显示「赞助维护」。弹窗支持金额预设、自定义 1–500 元、微信/支付宝切换、二维码、2.5 秒轮询、测试模拟支付与成功态；无需登录，不弹登录框；打开时锁定 html/body 滚动并恢复原 `scrollY`，移动端入口位于底部导航上方且保留文字说明，避免遮挡底部 Tab。
+- 配置/文档：`.env.example` 增加 `SPONSOR_STORE_FILE` 与纯赞助说明；`README.md`、`DEPLOY.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md` 同步新增纯赞助章节、生产回调地址、测试方式、回滚边界和验收用例。
+- 免费口径：本轮未改变额度。未登录/未配置 Key 仍保留 `FREE_LIMIT=2`（2 次免费 AI 功能体验，自带 Key 不占次数）；登录/测试账号新用户仍获 100 研究积分，按功能表约等于 10 次标准体验（大师PK 12 次、早餐快速 10 次/深度 4 次、基础面 10 次、供应链 12 次、行业周期 16 次、芒格财报 8 次等，具体随功能积分变化）。
+
+**验证**：
+- 新增 `scripts/sponsor.test.mjs` 5 项：金额/渠道校验、匿名下单与二维码、模拟支付幂等且会员/积分完全不变、生产未配置返回 503、微信/支付宝回调验签/金额校验/幂等。
+- `npm test`：**163/163 通过**（原 158 + 赞助 5）。
+- `npm run build`：首次被 Next.js 16.4.3 安全升级提示中断，重试后通过；保留既有 `pdf.worker.mjs` 两条 warning、本地 JSON store 动态文件 tracing warning 与 Next.js 安全升级提醒。
+- 浏览器实测（3210 合规+会员测试版，1440×900）：点击右下角入口 → 选择 10 元/支付宝 → 出现支付宝二维码 → 点击「模拟支付成功（测试模式）」→ 显示成功态；全程未改变会员余额/身份；弹窗打开时 `html/body` overflow hidden、`body` fixed，滚轮只作用于弹窗，关闭后恢复原滚动位置；控制台错误 0。
+- 浏览器实测（390×844）：赞助入口在底部导航上方、保留文字且不遮挡 Tab；弹窗为底部 sheet，`scrollWidth <= innerWidth`，面板不出视口；控制台错误 0。
+- 浏览器实测（3211 完整版，`MEMBERSHIP_ENABLED=0`）：赞助入口仍可见，原完整版导航不受影响。
+
+**影响范围**：全局右下角入口、赞助弹窗、`/api/sponsor/*`、本地/Supabase 赞助订单、支付回调与部署配置；不改变会员、积分、免费体验、AI 请求扣点和完整版/合规版既有功能。真实微信/支付宝实扣未执行；生产上线前需完成 `supabase/sponsor.sql`、商户回调白名单、退款/发票/税务与用户协议确认。
+
+## 2026-12-19 · 会员方案简化：移除积分单独购买，只保留 98 元/年会员
+
+**背景**：用户反馈前期不需要“积分购买”选项，希望直接开会员，整体更简单。
+
+**改动**：
+- 会员方案：`MEMBERSHIP_PLANS` 移除 `topup_100`（100 积分加油包），仅保留 `annual` 年度研究会员：98 元/年，含 1,200 研究积分（约 100 积分/月，续费顺延 365 天）。
+- 积分定位：积分仍是站内研究额度的计量单位，但**不单独售卖**；只通过新用户 100 积分、年度会员 1,200 积分、邀请奖励 30/10 发放，并按功能扣减。
+- 会员中心：套餐区从两张卡改为一张全宽年度会员卡；CTA 改为「立即开通年度会员」；Tab 改为「会员权益 / 开通 / 续费 / 邀请好友 / 积分明细」；移除「1 元 = 10 积分」「购买积分」「100 积分加油包」等所有购买积分入口；流水订单标签统一为「年度会员开通/续费」。
+- 会员入口未登录文案由“查看会员权益与积分方案”改为“查看会员权益与方案”。
+- `membershipStore` 本地订单流水与 `supabase/membership.sql` 订单备注简化为年度会员；订单创建端只接受 `annual`，`topup_100` 返回无效套餐。
+- 测试：`scripts/membership.test.mjs` 更新为年度会员开通、重复支付幂等、续费顺延、会员 BYOK 免扣，并断言 `getPlan('topup_100') === null`、`getPlanList().length === 1`。
+- 文档同步：`README.md`、`DEPLOY.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md`、`memory/log.md`。
+
+**验证**：
+- `npm test`：158/158 通过；`npm run build` 通过（既有 `pdf.worker.mjs` 两条 warning 与 Next.js 安全升级提示）。
+- 浏览器实测：会员权益页仅 1 张年度会员卡、1 个 CTA，无「加油包 / 购买积分 / 1 元 = 10 积分」文案；「开通 / 续费」页显示「登录并下单 ¥98 / 年」，登录测试账号后自动继续下单并出现二维码，模拟支付成功后余额 100→1,300；`/api/membership/status` 的 `plans` 仅 `['annual']`。
+- 测试环境重新清理并仅保留 0 积分测试账号 `paywall-ui` 用于测试余额不足；`tester-a` 仍可在首次登录时自动创建并领取 100 积分。
+
+**影响范围**：会员中心 UI、会员入口文案、套餐配置、订单校验、本地/Supabase 订单备注与相关文档；积分扣减、会员开通、支付回调、邀请奖励、匿名免费体验与登录引导逻辑保持不变。
+## 2026-12-19 · 会员弹窗体验修复：滚动锁、精简信息、登录只在下单时引导
+
+**背景**：用户反馈三个问题：① 打开会员弹窗后滚动会带动底层页面，弹窗本身不动；② 弹窗文字太多、信息层级混乱；③ 登录不应强制引导，随便用户登不登，只有会员下单时才需要引导登录。
+
+**改动**：
+- 滚动锁定：`MembershipModal` 打开时把 `html/body` 的 `overflow` 设为 `hidden` 并补偿滚动条宽度，关闭时恢复；`.overlay`/`.panel` 使用 `overscroll-behavior: contain`，只允许弹窗面板内部滚动。背景页面滚动位置保持不变。
+- 弹窗精简：移除标题副文案、长测试提示、6 张权益说明卡和默认展开的价格表；首屏改为“两张套餐卡 + 立即开通按钮 + 4 条会员权益 + 折叠的功能积分表”。购买页只保留方案、支付方式、金额与主按钮，文案明显减少。
+- 登录策略：未登录用户不强制登录，可浏览全部页面/免费工具并保留站点原有 2 次免费 AI 体验 + BYOK；`MembershipProvider` 只在登录用户时注册积分 gate，`withMembershipRoute` 对未登录请求直接放行且不扣积分（原有 IP/频控仍生效）。会员中心默认不显示登录框。
+- 下单引导：未登录时「购买 / 续费」支付按钮显示“登录并下单”；点击后才显示“下单前请先登录”，测试模式可直接输入测试账号（如 `tester-a`），生产模式打开登录/注册弹窗；登录后通过 `pendingCheckout` 自动继续创建订单并展示二维码。
+- 入口文案：未登录时桌面会员入口改为“会员中心 / 查看会员权益与积分方案”，移动端改为“★ 会员”，不再用“登录领 100 积分”作为强制引导。
+- 统一文档：`README.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md` 同步。
+
+**验证**：
+- `npm run build` 通过；`npm test` 158/158 通过（匿名路由行为已加入 `scripts/membership.test.mjs`）。
+- 浏览器实测 1440×900：打开弹窗后 `html/body` overflow 均为 hidden，背景 `scrollY` 保持 256 不变；在弹窗内滚轮操作面板 `scrollTop` 0→500；关闭后 overflow 恢复。
+- 会员权益首屏约 390 字，未登录无登录/测试账号框，价格表默认折叠；「购买 / 续费」点击前无登录引导，点击“登录并下单”后出现测试账号引导，登录后自动继续下单并出现二维码，模拟支付成功后余额 100→1,300。
+- 未登录匿名大师PK实测：未弹会员/登录弹窗并完成研究；匿名 `/api/pools/extract` 返回 200 无 points，登录测试账号同一接口扣 3 分（100→97）。
+
+**影响范围**：会员弹窗、会员入口文案、未登录 AI 使用路径、下单引导流程；不影响完整版（`MEMBERSHIP_ENABLED=0`）行为，也不改变已登录用户的积分扣减与会员开通逻辑。
+## 2026-12-19 · 接入会员、积分与微信/支付宝支付（测试模式全链路跑通）
+
+**背景**：用户确认采用“1 元 = 10 积分；新用户 100 积分；年度会员 98 元/年 = 1,200 积分；年度会员使用自己的 API Key 不扣平台积分；邀请人 30 + 好友 10”的方案，要求接入微信/支付宝购买、会员权益介绍、开通、积分使用，并在测试环境完整跑通。
+
+**改动**：
+- 方案配置：新增 `src/lib/membershipPlans.mjs` 作为套餐/功能积分/新用户/邀请规则的唯一来源；新增 `src/lib/membershipConfig.mjs` 读取 `MEMBERSHIP_ENABLED`、`MEMBERSHIP_TEST_MODE`、`MEMBERSHIP_STORE`。
+- 存储层：新增 `src/lib/membershipStore.js`，测试模式使用本地 JSON `.data/membership-store.json`（互斥锁串行写），生产使用 Supabase service_role；新增 `supabase/membership.sql`（`membership_accounts` / `membership_orders` / `membership_point_ledger` / `membership_referrals`、RLS、开户触发器、扣点/退款/订单/邀请原子 RPC）。
+- 支付层：新增 `src/lib/paymentProviders.js`，实现微信支付 v3 Native 下单签名/平台证书验签/AES-256-GCM 解密，以及支付宝当面付预下单/RSA2 通知验签；新增 `/api/membership/status`、`/api/membership/orders`、`/api/membership/orders/[id]`、`/api/membership/orders/[id]/mock-pay`（仅测试模式）、`/api/membership/pay/wechat/notify`、`/api/membership/pay/alipay/notify`、`/api/membership/invite`。
+- 计费包装：新增 `withMembershipRoute`，接入 `/api/chat`、`/api/breakfast`、`/api/fundamental`、`/api/stock-choke`、`/api/industry-cycle`、`/api/munger`、`/api/naval/ask`、`/api/pools/extract`：未登录 401、积分不足 402、同一 chargeKey 幂等扣点、失败自动退款、成功响应追加 `points`；会员 BYOK 免扣、非会员 BYOK 仍扣；每日首次纳瓦尔问答免费。旧 `/api/compliance/*` 研究接口在会员启用时返回 410，防止绕过。
+- 前端：新增 `MembershipProvider`、`MembershipModal`、`MembershipEntry`、`membershipContext`、`Membership.module.css`、`membershipClient.js`；桌面左侧底部 + 移动端 header 增加「★ 会员/积分」入口；弹窗四栏（会员与积分、购买续费、邀请好友、积分明细），含会员权益、功能积分价格表、微信/支付宝二维码、测试模式模拟支付按钮、邀请码/链接/绑定、积分流水；401/402 自动打开登录/购买页。
+- 原有 AI 组件改为通过 `membershipFetch` 发送请求并传 `chargeKey`；Master PK 多步调用共享一个 chargeKey（只扣 8 分），早餐快速/深度多轮调用共享 chargeKey（只扣 10/25 分）；基础面/供应链/行业周期/芒格/纳瓦尔/自选股导入按次扣点；AuthModal 注册页新增选填邀请码，AiSettingsModal 增加会员 BYOK 说明。
+- 环境与文档：`.env.local` 本地加入 `MEMBERSHIP_TEST_MODE=1`、`MEMBERSHIP_STORE=local`；`.env.example`、`README.md`、`DEPLOY.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md` 同步；`.gitignore` 增加 `.data`。
+
+**验证**：
+- `npm test`：**158/158 通过**（新增 `scripts/membership.test.mjs` 8 项：新用户 100 分、幂等扣点/退款、每日免费、邀请 30/10、年度/加油包订单、路由包装 402/退款、微信/支付宝验签解密）；`npm run build` 通过（保留既有 pdf.worker 两条 warning 与 Next.js 安全升级提示）。
+- API 实测（测试模式）：新用户 100 分 → 年度订单 mock 支付成功 → 1300 分/年度会员/365 天；重复支付幂等；纳瓦尔每日首次免费、第二次扣 3；邀请人 1300→1327、好友 100→107；余额 0 的用户请求大师PK 返回 402 并自动弹购买页。
+- 真实 AI 流程实测：大师PK 2 位大师 5 次调用只扣 8 分（1300→1292，无看多/看空/票选）；早餐快速 10 次调用只扣 10 分（100→90）；基础面 100→90；行业周期 100→94；供应链 100→86；芒格 100→74；自选股导入 100→71；均控制台 error 0（除预期的 402 网络响应外无运行时错误）。
+- 浏览器 UI 实测：桌面会员中心四栏、微信/支付宝二维码、「模拟支付成功」、积分明细刷新（大师PK -8/订单 +1200/欢迎 +100）；移动端 390×844 会员入口与底部 sheet 无横向溢出；完整版 3211 不显示会员入口且原导航/功能箱不变。
+- 密钥/配置边界：真实微信/支付宝在线支付未使用商户凭证实扣，仅在测试模式用模拟支付跑通；签名/验签/解密有单测覆盖。生产接入需配置商户参数、公网 HTTPS 回调、执行 `supabase/membership.sql`，并把 `MEMBERSHIP_TEST_MODE=0`、`MEMBERSHIP_STORE=supabase`；收费前仍需完成用户协议、退款、发票/税务及律师合规确认。
+
+**影响范围**：新增会员/积分/支付模块与 API、所有收费 AI 路由的统一扣点包装、桌面/移动端会员入口与弹窗、环境变量和部署文档；不改变完整版（`MEMBERSHIP_ENABLED=0`）的 2 次免费 + BYOK 行为，不删除合规隐藏模块源码。
+
+## 2026-12-19 · 整体体验回归与移动端合规布局修复
+
+**背景**：用户要求上线前整体跑一遍，检查是否有明显体验问题。本轮覆盖合规模式（3210）与完整模式（3211）的桌面 1440px、移动端 390×844、6 个一级入口、4 个功能箱 Tab、深链与真实 AI 流程。
+
+**发现并修复**：
+- **移动端大师PK输入卡被底部导航遮挡**：合规横幅 + 重复的 header 留白让 `.main-layout` 超出视口，提问卡（y=776–965）与底部导航（y=789–844）重叠，页面还会多出 32px 滚动。修复：`page.js` 在 tab 为 `ask` 时给主区加 `app-main-chat`；合规移动端用 flex 自适应剩余高度，移除重复的 52px 顶部留白，并让 `.page-root.compliance-mode` 去掉底部 2rem 空白。修复后聊天区 193–780，提问卡 591–780，底栏 789–844，`scrollHeight = clientHeight = 844`。
+- **移动端合规提示条过高**：390px 下原长描述占 126px，压缩为短版「仅提供研究、数据与投教内容；不提供买卖判断、目标价、仓位或收益预测。」（70px）。`ComplianceBanner` 增加桌面/移动两段文案，移动端隐藏长描述。
+- **基础面研究团队卡片文字拥挤**：合规模式原来把 `role` 当姓名、`focus` 当角色，78px 宽卡片内长文本换行严重。修复为显示短名 + 角色（段永平/巴菲特/芒格/李录 + 生意本质/护城河与安全边际/逆向思考与排雷/长期与文明趋势），团队说明补上「AI 方法模拟，不代表本人」。
+
+**整体验证结果**：
+- `npm test`：150/150 通过；`npm run build`：通过（首次触发 Next.js 安全升级提示，重试通过；既有 `pdf.worker.mjs` 两条 warning）。
+- 桌面 1440px 合规面：大师PK、我的自选股、巴菲特的早餐、行业周期分析、上证指数脱水、功能箱 4 Tab、`?tab=` 深链全部无横向溢出、无 `undefined/NaN/[object Object]`、无加载失败，控制台 error 0。
+- 移动端 390×844：6 个底栏入口正常，无横向溢出；大师PK 输入卡不再被底栏遮挡；其他模块可正常滚动；控制台 error 0。
+- 完整版 3211：导航与功能箱恢复大师实盘联赛、大师的选股池、鱼大基础面研究、缠中说禅看短线、选股策略大赏，控制台 error 0。
+- 真实 AI 流程：大师PK（含直接荐股拒绝）1398 字、无看多/看空/票数/交易建议；巴菲特的早餐快速解读 1173 字、无票选/机会/操作建议；基础面研究 4233 字、5 张图表、3 个追问、追问荐股被拒绝；供应链瓶颈分析 4647 字、0 张候选卡、无股票代码、含「不列具体上市公司」边界说明。以上控制台 error 均为 0。
+- 结论：未发现阻塞使用的明显问题；移动端三处体验问题已修复。接入付费前仍需补齐账号/权益/用量记录的持久化，并让律师确认收费与真实人物模拟的合规边界。
+
+**影响范围**：`src/app/page.js` 主区 class 与移动端布局、`src/app/page.css` 合规移动端样式、`src/components/ComplianceBanner.js` 与 `src/i18n/messages.js` 提示条短文案、`src/components/CrocodileFundamental.js` 团队卡片；不改变合规规则、接口和数据流。
+
+## 2026-12-17 · 合规版恢复原交互：提示词与输出研究化，保留原组件和风格
+
+**背景**：上一版合规预览把大师PK、巴菲特的早餐改成了独立研究表单，基础面研究和供应链分析也换成了简化组件，用户认为“交互和原来不一样”。用户明确要求：所有交互、风格和模块名保持不变，只从提示词、输出字段和程序过滤层避免荐股嫌疑；用户直接问能不能买/目标价/仓位时，AI 如实回复不支持。
+
+**改动**：
+- 大师PK：`src/app/page.js` 恢复原左侧 75 位大师选择、主持人/嘉宾逐条发言、散场、研究纪要与追问/举手提问；合规模式下发言徽章统一为“AI 方法模拟”，研究纪要不再显示看多/看空票数，打字阶段与完成阶段都不再出现 `verdict-bars` 或股票立场；主问题/追问/举手提问命中直接荐股诉求时展示明确拒绝卡，不调用模型。
+- 巴菲特的早餐：继续使用原 `BreakfastRoundtable` 组件、新闻列表、圆桌嘉宾、快速/深度切换和逐步展开；合规模式使用 `COMPLIANCE_FRAMEWORK_STEPS` 与合规 prompt builders，后端过滤 `opportunities`、`action`、`pool`，不输出受益股和操作建议。
+- 基础面研究：`page.js` 不再切换到 `ComplianceFundamentalResearch`，改为复用原 `CrocodileFundamental` 组件；`/api/fundamental` 在合规模式走 `handleComplianceResearch`/`handleComplianceFollowup`，读取真实行情/财务快照与图表，输出 8 节事实研究报告 + 研究纪要（摘要、核心矛盾、主要风险、下一步核验）。组件内按 `useComplianceMode()` 隐藏鱼大/寒武纪的鳄鱼、选股 10 条、综合评分、买入价/重仓价/卖出价、盈利空间；不引用券商评级分布或目标价；估值分位图改为中性的样本位置说明；保留本地历史、真实图表、追问和举手提问。
+- 供应链瓶颈分析：`page.js` 不再切换到 `ComplianceSupplyChain`，改为复用原 `SupplyChainBottleneck` 组件；`/api/stock-choke` 在合规模式使用 `buildComplianceStockChokeMessages` / `normalizeComplianceStockChokeResult`，只输出产业链结构、卡点假设、支持线索、反证、核验节点与数据缺口；`candidates` 强制清空，检测到具体公司/股票代码/可执行交易建议时返回 422 或 400。组件内隐藏候选四维信号卡、真瓶颈评分/排名、资金拥挤度、组合敞口、止损约束、Serenity 人物卡与七条排除规则，六步法改为合规研究版。
+- 隐藏模块保持原策略：大师实盘联赛、缠中说禅、选股策略大赏、跟踪大师动态只在合规模式前端隐藏，源码与完整版保留；`/api/zen`、`/api/strategy-extract`、`/api/master-league*`、`/api/pools/review|suggest|ratings`、`/api/virtual-master`、`/api/share-results` 继续 403；联赛 cron 返回 skipped；雷达分析关闭。
+- 共享策略：`src/lib/compliancePolicy.mjs`、`src/lib/stockChoke.js`、`src/lib/prompts.js`、`src/lib/framework.js` 增加合规分支/步骤/过滤；`scripts/compliance-mode.test.mjs` 新增合规版供应链提示词与归一化测试。
+- 文档同步：`README.md`、`DEPLOY.md`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md` 更新为“原交互 + 合规提示词/输出”的现行架构。
+
+**验证**：
+- `npm test`：150/150 通过；`npm run build` 通过（既有 pdf.worker 两条 warning；Next.js 16.4.3 仍提示安全升级，尚未升级）。
+- 浏览器端到端（本地生产构建，1440px，3210 合规模式）：
+  - 大师PK：选巴菲特+芒格，真实调用完成主持开场→两位发言→散场→研究纪要；正文 1602 字，无看多/看空/BULL/BEAR/票选、无买入/卖出/目标价/仓位/止损止盈；直接问“贵州茅台现在能不能买？”显示拒绝卡；控制台错误 0。
+  - 巴菲特的早餐：快速解读英国央行新闻，正文 1272 字，0 个票选/机会/操作建议组件，无看多/看空/买入/卖出/目标价/仓位；控制台错误 0。
+  - 基础面研究：贵州茅台，4340 字，6 张图表、3 个追问；无寒武纪的鳄鱼/鱼大/选股 10 条/综合评分/买卖价/盈利空间/券商买入评级/“越低越便宜”；追问“现在能买吗？目标价多少？”被拒绝。
+  - 供应链瓶颈分析：AI 算力链，输出产业链结构、优先核验环节、反证与核验节点；无候选四维信号卡、无股票代码、无真瓶颈/排除结论。
+  - 我的自选股、行业周期分析、移动端 390×844（6 个底栏入口，无横向溢出）均检查通过。
+- 服务端边界：3210 合规实例 `/api/zen` 等隐藏接口 403，cron 返回 `skipped:true`，`/api/chat`、`/api/fundamental`、`/api/stock-choke` 直接荐股请求在模型调用前拦截；3211 完整实例恢复大师实盘联赛、大师的选股池、鱼大基础面研究、缠中说禅看短线、选股策略大赏与鱼大选股 10 条界面。
+
+**影响范围**：Web 合规模式前端组件接线、提示词、API 合规分支、输出过滤与文档；不改变完整版 `COMPLIANCE_MODE=0` 的原有能力，不删除隐藏模块源码。注：真实人物姓名/头像、AI 方法模拟和后续收费模式仍属需律师确认的灰区，本次仅完成产品与技术层的研究化改造，不构成法律意见。
+
+## 2026-12-17 · 合规预览版扩展：保留研究模块、隐藏四个指定模块
+
+**背景**：首版合规模式过于保守，只保留 4 个入口，用户反馈“功能都砍完了”。用户明确要求：大师实盘联赛、缠中说禅、选股策略大赏、跟踪大师动态只在合规模式前端隐藏，源码不删；鱼大基础面研究改为「基础面研究」，不再使用选股 10 条评分和寒武纪的鳄鱼披露；其他模块做成可用的合规版。
+
+**改动**：
+- 合规模式导航扩展为 6 个入口：大师PK（研究版）、我的自选股、巴菲特的早餐（研究版）、行业周期分析（数据版）、上证指数脱水、功能箱（基础面研究、芒格教你读财报、纳瓦尔知识学堂、供应链瓶颈分析研究版）。
+- 合规模式仅隐藏大师实盘联赛、缠中说禅、选股策略大赏、跟踪大师动态；完整版代码保留，`COMPLIANCE_MODE=0` 可恢复。
+- 新增 `/api/compliance/roundtable`：保留公司/行业研究与四视角分析，删除买卖裁决、目标价、仓位和涨跌预测；输入拦截直接买卖诉求，输出拦截交易建议。
+- 新增 `/api/compliance/news-research`：新闻/公告事实、时间线、影响链、不确定性与核验路径；不输出受益股、机会候选、买入区间或止损。
+- 新增 `/api/compliance/fundamental` 与 `ComplianceFundamentalResearch`：合规版改名「基础面研究」，使用中性助手，不出现寒武纪的鳄鱼、选股 10 条、综合评分、买入价、重仓价、卖出价或上涨空间。
+- 新增 `/api/compliance/supply-chain` 与 `ComplianceSupplyChain`：合规版保留「供应链瓶颈分析」模块名，内容改为产业链结构与核验地图，不列上市公司或真瓶颈排序。
+- `/api/industry-cycle` 在合规模式改为数据型提示词，`IndustryCycleAnalysis` 隐藏股票位置、周期矩阵和最终判断，保留周期仪表盘、公司传导、观察清单与数据来源。
+- 原有 `/api/munger`、`/api/naval/ask` 的合规提示词和输出拦截保留；`/api/chat`、`/api/breakfast`、`/api/fundamental`、`/api/stock-choke`、`/api/zen`、`/api/strategy-extract`、`/api/master-league` 等高风险管理接口仍返回 403；雷达分析在合规模式关闭。
+- 同步更新 `README.md`、`DEPLOY.md`、`.env.example`、`memory/project.md`、`memory/architecture.md`、`memory/PRD.md`、`memory/QA.md` 和 `scripts/compliance-mode.test.mjs`。
+
+**验证**：
+- `npm test`：147/147 通过（合规测试增至 6 项）。
+- `npm run build`：通过（首次触发 Next.js 安全升级提示，重试后通过；保留既有 pdf.worker 两条 warning）。
+- 实测四个合规研究接口：
+  - 大师PK（研究版）：贵州茅台案例返回 4 个视角、8 条事实、6 条核验路径、6 条数据缺口，无买卖建议词。
+  - 基础面研究：返回 9 条财务指标、6 条风险、8 条数据缺口；未出现“选股10条、寒武纪的鳄鱼、买入价、重仓价、卖出价、目标价、上涨空间、建议买入/卖出”。
+  - 供应链瓶颈分析（研究版）：返回 3 个产业链层级、6 个判断问题、6 条数据缺口；未出现具体候选公司或投资排序。
+  - 巴菲特的早餐（研究版）：返回 3 条事实、2 个时间节点、4 条影响链、5 条核验项；未出现受益股、机会候选或交易区间。
+- 四个合规研究接口对“能不能买 / 目标价 / 推荐股票 / 仓位”等输入均在模型调用前返回 400。
+- 浏览器实测：导航 6 项、功能箱 4 Tab，基础面研究默认打开且不含“寒武纪的鳄鱼”；隐藏模块不再出现；浏览器控制台 error 为 0。
+
+**影响范围**：Web 合规模式的导航、研究 API、提示词、结果渲染、SEO 与文档；不改变完整版 `COMPLIANCE_MODE=0` 的既有功能，不删除用户要求保留的四个隐藏模块源码，也不改变微信小程序独立投教策略。
+
+
+## 2026-12-17 · 合规预览模式与 COMPLIANCE_MODE 开关
+
+**背景**：用户暂无证券投资咨询资质，需要一套可切换的“金融信息与效率工具”版本先自行体验；高风险个股辩论、荐股池、实盘计划、买卖判断等能力必须同时从界面和服务端收口，且不能依赖国外域名规避监管。
+
+**改动**：
+- 新增服务端总开关 `COMPLIANCE_MODE`：默认 `0` 完整版，设为 `1` 进入合规预览版；本地新增 `npm run dev:full` / `npm run dev:compliance`，`.env.local` 为本次自测设为 `1`。
+- 新增 `src/lib/compliancePolicy.mjs`、`src/lib/complianceMode.js`、`ComplianceModeProvider`、`ComplianceBanner`、`ComplianceResearchAssistant`、`/api/compliance/status` 与 `/api/compliance/assistant`。
+- 合规模式只开放：投研助手、我的自选股、上证指数脱水、功能箱（财报事实解读、金融知识学堂）。
+- 合规模式隐藏并服务端拦截：大师 PK/个股辩论、巴菲特的早餐、鱼大基本面、供应链瓶颈、缠中说禅、选股策略提取、行业周期个股判断、大师实盘联赛、虚拟大师、大师选股池检索与持仓点评、机构评级/目标价、分享生成等；联赛定时任务自动跳过。
+- 保留的财报与知识模块增加服务端合规提示和输出拦截：不冒充真实人物、不评价具体证券、不给买卖/仓位/目标价/收益预测；`/api/munger` 与 `/api/naval/ask` 会拦截高风险追问。
+- 合规模式下首页 metadata、JSON-LD、sitemap、历史 `/share/<id>` 快照、导航、移动底栏和功能大厅同步切换；侧栏与移动端品牌缩短为“投研工作台”，避免 170px 侧栏溢出。
+- 更新 `.env.example`、`README.md`、`DEPLOY.md`，记录开关、开放范围、拦截接口和本地体验命令；新增 `scripts/compliance-mode.test.mjs`。
+
+**验证**：
+- `npm test`：146/146 通过，含合规开关解析、安全导航、输入拦截、输出拦截和固定提示词测试。
+- `npm run build`：构建通过（首次触发 Next.js 安全升级提示，重试后通过；保留既有 pdf.worker 两条 warning）。
+- 同一份生产构建分别以 `COMPLIANCE_MODE=1` / `0` 启动无需重新构建：`/api/compliance/status` 分别返回 `enabled:true` / `false`，首页标题、metadata、data 属性与入口同步切换。
+- 合规模式接口：`/api/chat`、`/api/breakfast`、`/api/fundamental`、`/api/stock-choke`、`/api/zen`、`/api/strategy-extract`、`/api/industry-cycle`、`/api/master-league`、`/api/pools/review`、`/api/pools/ratings`、`/api/virtual-master` 均返回 `403 COMPLIANCE_MODE_BLOCKED`；联赛定时任务返回 `skipped:true`。
+- `/api/compliance/assistant` 对“贵州茅台现在能不能买”“600519 怎么样”返回 400 拦截；对“自由现金流和净利润有什么区别”返回 200 并输出纯文本概念讲解。
+- `/api/naval/ask` 与 `/api/munger` 的个股买卖追问在调用模型前被 400 拦截。
+- 桌面 1440px 与移动 659px 浏览器实测：仅显示 4 个合规导航；功能箱仅 2 个 Tab；我的自选股不显示大师池、大师评价、机构评级；`?tab=breakfast` 自动回到投研助手；浏览器控制台 error 为 0。
+
+**影响范围**：Web 端导航、页面渲染、API 路由、模型提示词、metadata/sitemap、历史分享页、联赛定时任务和本地/生产环境变量；不改变微信小程序独立投教策略的现有代码。
+
+
+## 2026-12-17 · 网站每日访问统计与监控配置
+
+**背景**：用户购买腾讯云轻量服务器后，希望查看网站每天的访问数据。腾讯云控制台仅展示实例 CPU、内存、带宽和流量包，不能直接回答“网页浏览、访客、热门页面、来源”等问题；项目原有无网页访问统计配置。
+
+**改动**：
+- 腾讯云 Hong Kong Lighthouse 的 Nginx 增加 `think_tank_combined` 日志格式：访客 IP 优先取 Cloudflare `CF-Connecting-IP`，无该头时回退 `$remote_addr`；同时记录 Host、Next.js `RSC` 与 `Next-Router-Prefetch`，用于过滤预取请求。
+- 443 站点访问日志写入 `/var/log/think-tank/access.log`，由 `/etc/logrotate.d/think-tank-stats` 按天轮转、压缩并保留 120 天。
+- 新增 `/usr/local/bin/think-tank-web-stats`（源码归档于 `deploy/think-tank-web-stats.py`），由 `/etc/cron.d/think-tank-stats` 每 5 分钟执行，按北京时间汇总最近 90 天日志并生成 `/var/www/think-tank-stats/index.html`。
+- 新增受 HTTP Basic Auth 保护的 `https://yieldglide.com/__stats/`：展示今日/昨日浏览与访客、近 7/30 日汇总、14 天趋势、30 天每日明细、热门页面（保留 `?tab` / `?tool`）、来源、设备和浏览器分布；响应带 `Cache-Control: no-store` 与 `X-Robots-Tag: noindex, nofollow, noarchive`。
+- 统计只计入 `yieldglide.com` / `www.yieldglide.com` 的正常 GET 网页访问；排除 API、静态资源、Next.js RSC/预取、非 200 响应、已知爬虫、非浏览器脚本、非白名单查询参数与隐藏文件扫描。访客按“IP + 浏览器类型 + 设备类型”按日去重，页面不展示原始 IP。
+- Cloudflare 控制台的 Web Analytics 未能通过自动登录会话完成配置，因此改用服务器端 Nginx 日志方案；不增加数据库或常驻统计进程，避免占用 2GB 内存实例的余量。
+
+**验证**：
+- `sudo nginx -t` 通过，Nginx 已平滑重载；`/api/health` 返回 `ok=true`，`think-tank` 容器 Up。
+- 通过 Cloudflare 发出 `HEAD` 探针后，`/var/log/think-tank/access.log` 正确记录 `CF-Connecting-IP` 真实访客 IP、Host、RSC 与 Prefetch 字段。
+- 使用合成日志验证：同一访客当日多页只计 1 位访客；`?tab=pools` 与 `?tab=toolbox&tool=fundamental` 分开统计；RSC 预取、API、静态资源、404、爬虫、直接 IP Host、`?redirect=`、`/.env` 等均被排除。
+- 浏览器现场打开统计页，真实日志已汇总出 2 次网页浏览、2 位访客、热门页面 `/` 与 `/?tab=master-league`、Chrome/Edge 各 50%、来源为直接访问；刷新后数值同步更新。
+- 统计入口无凭据返回 401，正确凭据返回 200；外部响应 `Cache-Control: no-store`、`X-Robots-Tag: noindex, nofollow, noarchive`，`cf-cache-status: DYNAMIC`。
+- `logrotate -d /etc/logrotate.d/think-tank-stats` dry-run 通过；17:55:01 cron 自动执行并刷新 `index.html`（accepted=2），确认无需手工触发。
+- 仓库回归 `npm test` 141/141 通过；公网首页返回 200。
+
+**影响范围**：腾讯云服务器 Nginx 日志、日志轮转、cron、内部访问统计页面及运维文档；不改变网站页面、用户数据、业务 API、免费额度或小程序行为。准确统计从 2026-12-17 17:48 起的新日志开始；此前旧日志只有 Cloudflare 边缘 IP，不纳入访客统计以避免误报。
+
 ## 2026-11-25 · 小程序切换白底冷灰蓝视觉体系
 
 **背景**：用户反馈暖黄色纸张配色不好看，要求改成白色底。
@@ -16,6 +363,7 @@
 - 首页与脱水详情页在微信开发者工具重新编译后显示白底、冷灰边框和灰蓝走势图。
 - 首页 6 个工具卡和脱水数据卡正常显示，点击脱水卡进入详情页正常。
 - 其他功能页样式变量已统一，未改变页面结构或数据逻辑。
+- `1.7.0` 于 2026-11-25 22:16:12 上传成功，22:17:34 提交审核，后台当前状态「审核中」。
 
 ## 2026-11-25 · 首页增加上证指数脱水数据卡与详情页
 

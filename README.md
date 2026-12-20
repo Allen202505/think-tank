@@ -4,6 +4,114 @@
 
 > ⚠️ 本项目完全开源、免费。所有内容由 AI 生成，仅供学习交流与娱乐参考，**不构成任何投资建议或意见**，据此操作风险自负。
 
+## 合规模式开关（`COMPLIANCE_MODE`）
+
+项目内置一套可切换的“金融信息与效率工具”模式，默认关闭，不会改变现有完整版体验：
+
+- `COMPLIANCE_MODE=0`：完整版，保留全部现有模块。
+- `COMPLIANCE_MODE=1`：合规预览版，保留**大师PK（研究版）、巴菲特的早餐（研究版）、基础面研究、芒格教你读财报（事实解读版）、纳瓦尔知识学堂（通识版）、供应链瓶颈分析（研究版）、行业周期分析（数据版）、我的自选股、上证指数脱水**。
+- 仅隐藏 **大师实盘联赛、缠中说禅、选股策略大赏、跟踪大师动态** 四个前端入口，源码与完整版代码不删除；`COMPLIANCE_MODE=0` 可恢复完整版。
+- 保留原交互、原模块名和原视觉风格（大师PK左侧大师选择、主持人/嘉宾轮流发言、研究纪要、追问与举手提问；巴菲特的早餐新闻圆桌与快速/深度解读；基础面研究历史与图表；供应链瓶颈分析六步流程），只在提示词、输出字段、程序过滤和少量页面文案上做研究化处理。
+- 不做买入卖出判断、目标价、仓位、收益预测、实盘计划或候选公司排序；用户直接问“能不能买/目标价/仓位”时，AI 会明确回复不支持，并引导改为研究事实、风险或方法论。
+- 基础面研究不再使用“选股 10 条”、综合评分、买卖价、上涨空间或寒武纪的鳄鱼人设；供应链瓶颈分析不列具体上市公司、不做真瓶颈排序或候选信号卡。
+- 合规版仍由服务端兜底：`/api/chat`、`/api/breakfast`、`/api/fundamental`、`/api/stock-choke`、`/api/explain`、`/api/context`、`/api/match-masters` 在合规模式内走研究化分支并过滤输出；`/api/zen`、`/api/strategy-extract`、`/api/master-league*`、`/api/pools/review|suggest|ratings`、`/api/virtual-master`、`/api/share-results` 等仍返回 `403 COMPLIANCE_MODE_BLOCKED`。
+- 首页标题、SEO 描述、结构化数据、sitemap 和历史分享快照也会随开关切换，避免对外仍宣传已关闭的高风险能力。
+
+本地对比体验：
+
+```bash
+npm run dev:full        # 完整版
+npm run dev:compliance  # 合规预览版
+```
+
+生产环境在 `.env.production` 设置 `COMPLIANCE_MODE=1` 后重启容器；改回 `0` 即可恢复完整版。线上当前保持 `COMPLIANCE_MODE=0` 的完整版；该开关只由服务端环境变量控制，前端不提供切换入口。该开关目前作用于 Web 端，微信小程序已有独立的投教内容边界，不随此开关自动切换。
+
+## 会员、积分与支付
+
+合规模式下已接入会员/积分体系，具体方案见 `memory/PRD.md` 第 24 节：
+
+- **积分用途**：积分是站内研究额度的计量单位，**不单独售卖**；仅通过新用户赠送、年度会员和邀请奖励发放。
+- **新用户**：注册/首次登录自动获得 **100 积分**，约可体验 10 次标准研究功能。
+- **未登录体验**：不强制登录，保留原有 **2 次免费 AI 功能体验** + 自带 API Key 路径；第 3 次使用站长 Key 时提示配置自己的 Key。
+- **年度会员**：**98 元/年，含 1,200 研究积分**（约 100 积分/月）；续费从当前到期日顺延 365 天。
+- **会员 BYOK**：年度会员使用自己的 API Key 时，平台研究功能不扣积分；非会员使用自己的 Key 仍按积分计费。
+- **邀请奖励**：好友填写邀请码并完成首次有效研究后，邀请人得 30 积分、好友得 10 积分；邀请人每月最多 10 个有效邀请。
+- **免费功能**：上证指数脱水、我的自选股（行情统计）、每日知识点、每日首次纳瓦尔问答。
+- **计费点**：大师PK 8（一轮只扣一次）、早餐快速 10 / 深度 25、基础面研究 10、供应链 8、行业周期 6、芒格财报 12/20、纳瓦尔问答 3、自选股智能导入 3；追问/举手提问按 2–4 积分扣减。
+- **支付**：已实现微信支付 v3 Native 与支付宝当面付（预下单/扫码）的签名、下单、回调验签/解密和幂等开通；测试环境支持 `MEMBERSHIP_TEST_MODE=1` 的模拟支付。
+- **存储**：测试环境使用本地 `.data/membership-store.json`；生产使用 Supabase（先执行 `supabase/membership.sql`，并配置 `SUPABASE_SERVICE_ROLE_KEY`）。
+
+### 本地测试模式
+
+当前 `.env.local` 默认与线上保持一致：运行完整版，关闭合规横幅与会员门禁：
+
+```bash
+COMPLIANCE_MODE=0
+MEMBERSHIP_ENABLED=0
+MEMBERSHIP_TEST_MODE=0
+MEMBERSHIP_STORE=local
+```
+
+如需单独测试“合规 + 会员”流程，临时用环境变量覆盖启动在另一个端口，不要修改线上或默认配置：
+
+```bash
+COMPLIANCE_MODE=1 MEMBERSHIP_ENABLED=1 MEMBERSHIP_TEST_MODE=1 MEMBERSHIP_STORE=local npx next start -p 3211
+```
+
+- 会员中心默认展示精简方案：一张年度会员卡 + 四条会员权益，详细功能积分表收在「查看各功能积分消耗」折叠区。
+- 登录不作强制引导：未登录可浏览网站、使用免费工具和原有 2 次免费 AI 体验；只有点击“登录并下单”时才出现登录/测试账号引导，登录后自动继续下单。
+- 在会员中心「开通 / 续费」点击下单后，可输入测试账号（如 `tester-a`）继续；选择微信/支付宝后点击「模拟支付成功（测试模式）」完成开通，不会产生真实扣款。弹窗打开时会锁定底层页面滚动，只允许弹窗内部滚动。
+
+### 生产接入支付
+
+1. 在 Supabase SQL Editor 执行 `supabase/membership.sql`。
+2. 设置 `MEMBERSHIP_ENABLED=1`、`MEMBERSHIP_TEST_MODE=0`、`MEMBERSHIP_STORE=supabase`。
+3. 配置 `MEMBERSHIP_NOTIFY_BASE_URL=https://你的域名`，以及微信支付 v3 / 支付宝的商户参数（见 `.env.example` 与 `DEPLOY.md`）。
+4. 微信支付 Native 下单与支付宝当面付预下单会在前端生成二维码；支付结果通过以下回调地址通知并幂等开通：
+   - `POST https://你的域名/api/membership/pay/wechat/notify`
+   - `POST https://你的域名/api/membership/pay/alipay/notify`
+5. 会员接口：`GET /api/membership/status`、`POST /api/membership/orders`、`GET /api/membership/orders/[id]`、`POST /api/membership/invite`；测试模式额外提供 `POST /api/membership/orders/[id]/mock-pay`。
+
+> 支付与收费上线前仍需完成商户资质、发票/税务、退款规则、用户协议和律师合规确认；代码中的“会员”定位为研究工具额度，不代表证券投资咨询。
+
+## 纯赞助
+
+网站所有页面左下角提供「赞助维护」入口（桌面端位于左侧栏底部、问题反馈入口上方；移动端位于左下角导航上方），用于支持服务器、域名、数据接口和日常运营维护。赞助是纯自愿行为，**无需登录，不提供会员、积分、专属内容或投资回报**。
+
+- **当前页面流程**：点击「赞助维护」或各分析结果底部的「♥ 打赏支持」→ 阅读赞助说明与感谢文案 → 选择微信支付或支付宝 → 扫描对应的个人经营收款码 → 在微信/支付宝付款页手动输入想赞助的金额。金额随意，页面仅显示 10 / 30 / 50 / 100 元作为参考。
+- **结果打赏**：大师PK、巴菲特的早餐、基础面研究、芒格财报、缠中说禅、纳瓦尔、供应链、行业周期、选股池结果、指数脱水和策略提取结果底部都复用同一个赞助弹窗，不额外创建订单。打赏条只在结果流式输出/逐字打字完成后出现；输出中、追问中或加载中不显示。
+- **收款码资源**：微信使用 `public/sponsor-wechat.jpg`，支付宝使用 `public/sponsor-alipay.jpg`；替换这两张图片即可更新收款码，不需要改页面代码。
+- **到账说明**：个人收款码没有订单回调和自动核销能力，页面不会显示“已支付/已到账”状态，需站长自行在微信/支付宝核对；页面也不产生会员、积分或积分流水。
+- **说明文案**：弹窗会说明赞助用于网站服务器、域名、数据接口和日常运营维护、帮助覆盖持续运行成本，并向每一位使用、反馈和建议我们的用户致谢。
+- **预留自动支付接口**：`POST /api/sponsor/orders`、`GET /api/sponsor/orders/[id]`、`POST /api/sponsor/orders/[id]/mock-pay`、`POST /api/sponsor/pay/wechat/notify`、`POST /api/sponsor/pay/alipay/notify` 及 `supabase/sponsor.sql` 保留在代码中，供未来申请到微信支付/支付宝商户号、需要动态金额二维码和自动到账确认时启用；当前前端不调用这些接口。
+
+> 个人收款码的使用需遵守微信支付/支付宝的平台规则，并自行确认退款、发票、税务和用户沟通口径。静态收款码模式下不需要配置微信/支付宝商户密钥。
+
+## 服务端功能白名单（选股池价位 / 缠中说禅 / 大师实盘联赛）
+
+以下功能只对白名单中的已登录用户开放，默认包含 `zhh0551@gmail.com`：
+
+- **大师的选股池 / 寒武纪的鳄鱼**：入场价格、重仓价格、第一次止盈价格、第二次止盈价格；
+- **缠中说禅 · 看短线**：左侧功能箱的「缠中说禅」Tab 及 `/api/zen`；
+- **大师实盘联赛**：侧栏/移动端入口、`/api/master-league`、`/api/master-league/commentary`（GET）及联赛工具接口。
+
+实现规则：
+
+- 白名单判定全部在服务端完成；前端只请求 `/api/features/access` 获取布尔可见性，不接触白名单邮箱。
+- 默认白名单写在 `src/lib/featureAccessPolicy.mjs`；可用服务端环境变量 `FEATURE_WHITELIST_POOL_LEVELS`、`FEATURE_WHITELIST_ZEN_SHORT`、`FEATURE_WHITELIST_MASTER_LEAGUE` 追加。
+- 也可在 Supabase 执行 [`supabase/feature_access.sql`](./supabase/feature_access.sql) 创建 `feature_access_whitelist` 表，按 `feature_key='pool_levels' | 'zen_short' | 'master_league'` 管理邮箱；服务端缓存 60 秒。
+- 未登录、非白名单用户看不到入口，也不能通过深链打开；直接调用受限 API 返回 `403 FEATURE_NOT_AVAILABLE`。
+- 合规模式 `COMPLIANCE_MODE=1` 下，这两个功能仍按合规策略对所有账号隐藏/拦截；白名单只在完整版 `COMPLIANCE_MODE=0` 下控制可见性。
+- 选股池四档价位数据已从客户端 `masterPools.js` 移出，只保存在服务端 `masterPoolLevels.server.mjs`。
+
+## 微信联系入口
+
+桌面端左侧栏底部提供「问题反馈」入口（原会员中心入口位置，位于赞助本站下方），两行文案为「问题反馈 / 扫码反馈问题或建议」，点击后打开个人微信二维码弹层，用于反馈问题或建议。
+
+- 默认读取 `public/my-qr.jpg`，部署环境可以用 `NEXT_PUBLIC_QR_CODE_URL` 覆盖。
+- 弹层支持关闭按钮、点击空白处和 `Esc` 关闭，并提供「新窗口打开」链接。
+- 该入口只是微信联系入口，不恢复已下线的分享功能；移动端沿用底部导航方案，不显示桌面侧栏。
+
 ## 功能
 
 | 模块 | 说明 |
@@ -39,6 +147,7 @@
 npm install
 cp .env.example .env.local   # 填入你的 DeepSeek API Key（用于免费体验额度）
 npm run dev                  # http://localhost:3000
+npm run dev:compliance       # 合规模拟体验版
 ```
 
 ## 登录 / 注册（可选）
@@ -105,7 +214,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_xxx
 
 ## 分享入口已下线（2026-10-13）
 
-平台已移除所有分享入口：侧栏「分享给好友」与「入群反馈问题建议」、结果区「分享链接」与「分享海报」、分享页顶部按钮。
+平台已移除所有分享入口：侧栏「分享给好友」、结果区「分享链接」与「分享海报」、分享页顶部按钮。桌面侧栏原微信联系位置已于 2026-12-20 单独恢复为「问题反馈」入口，仅提供个人微信二维码用于反馈问题或建议，不恢复任何分享能力。
 
 - 结果区不再生成新的分享链接，历史已生成的 `/share/<id>` 仍可打开阅读当时的只读快照。
 - 快照数据与其脱敏规则（不含 API Key、用户股票池或上传文件内容）保持不变。
