@@ -1366,8 +1366,9 @@ curl -sS 'http://127.0.0.1:3000/api/radar/source?url=https%3A%2F%2Fwww.sohu.com%
 - 核心指标：官方上证指数、当前筛选方案脱水点位；点位差用“低于/高于官方多少点”，不再展示 pp。
 - 已移除：当前方案结论、独立分析区间模块、剩余股票区间表现卡、快捷脱水方案、点位贡献榜、页面底部数据口径大段说明。
 - 脱水条件默认银行；通过状态栏“脱水条件”小入口打开右侧浮层，不占据主页面。
+- 全球主要指数涨幅对比：支持今年来、近6个月、近1年、近3年、近5年和自定义日期；覆盖上证指数、深证成指、恒生指数、纳斯达克、标普500、道琼斯、日经225、德国DAX、英国富时100、法国CAC40、韩国KOSPI 共 11 个指数；以基准日归一为 0% 展示多线走势，并提供区间涨幅排行与点击显隐走势线。
 - 全 A 股（沪、深、北）涨跌家数大盘：支持今天、昨天、近7天、近一个月、近三个月、近半年、近一年、自定义；统计下跌 5000/4000/3000 家以上天数、分布桶、截止日下跌家数排名和上证跌幅排名。
-- 页面顺序：指数对比走势在上，全 A 股涨跌家数大盘在下；时间区间由大盘统一控制。
+- 页面顺序：脱水指数走势在上，全球主要指数涨幅对比居中，全 A 股涨跌家数大盘在下；脱水走势固定近一年，全球指数与大盘各自拥有独立时间筛选，互不联动。
 - 图表对齐：图末脱水点位必须等于顶部“剩余点位”，不得出现图表与卡片数字不一致。
 - 行业选择：银行、证券、保险、石油石化、煤炭、白酒、房地产、建筑装饰，另可打开“自定义行业”选择全部细分类。
 - 个股选择：6 个快捷股票 + 名称/代码搜索 + 6 位代码手动添加；非沪市或非样本股票在结果中显示并跳过。
@@ -1385,6 +1386,7 @@ curl -sS -X POST 'http://127.0.0.1:3000/api/index-dewater' \
 
 - 请求字段：`range`、`startDate`、`endDate`、`industries`、`stocks`、可选 `force`。
 - 成功字段：`cards`、`official`、`current`、`industries`、`dataQuality`、`range`、`asOf`。
+- 全球指数接口：`POST /api/global-indices`，请求 `range`/`startDate`/`endDate`，返回 `indices[]`、`unavailable[]`、`chart{dates,series}`、`range`、`asOf`、`dataQuality`；东财优先，A 股/港股/美股/英国富时100/德国DAX失败时降级腾讯备用入口；单指数失败不阻断，前端列出暂缺指数，全部失败返回 503。
 - 大盘接口：`POST /api/market-breadth`，返回区间阈值天数、分布桶、截止日下跌家数排名和上证跌幅排名。
 - 大盘快照：`src/data/marketBreadthHistory.json`，更新命令 `npm run update:breadth`。
 - 400：自定义日期非法、开始晚于结束、单次剔除超过 500 只。
@@ -1415,7 +1417,16 @@ curl -sS -X POST 'http://127.0.0.1:3000/api/index-dewater' \
 - [x] IDW-17 降级结果在页面数据来源与口径说明中明确标注“东方财富主源不可用，新浪 A 股榜单降级”，不静默伪装。
 - [x] IDW-10 1440px 与 390px 无横向溢出，390px 底部 8 个一级入口全部可见。
 - [x] IDW-11 切换区间、行业组合和个股过程中控制台无异常。
-- [x] IDW-12 `npm run build` 通过，`/api/index-dewater` 与 `/api/market-breadth` 出现在动态路由清单。
+- [x] IDW-12 `npm run build` 通过，`/api/index-dewater`、`/api/global-indices` 与 `/api/market-breadth` 出现在动态路由清单。
+- [x] IDW-23 全球指数面板默认今年来，加载 11 个主要指数、领涨指数、上证指数、纳斯达克摘要、归一化走势与区间涨幅排行；页面注明价格指数不含股息。
+- [x] IDW-24 切换近5年后，区间为 `2021-12-20 → 2026-12-20`，截至 `2026-12-18`；实测上证指数 `+0.73%`、纳斯达克 `+66.13%`，覆盖 11 个指数、走势图 220 个抽样点。
+- [x] IDW-25 自定义 `2025-01-01 → 2025-12-31` 返回 11 个指数，基准日按各市场最近交易日落在 `2024-12-30` 或 `2024-12-31`，区间涨幅与排行同步更新。
+- [x] IDW-26 点击排行中任一指数可隐藏/恢复走势线，计数从 `11/11` 变为 `10/11`；悬停走势图显示日期与当前可见指数的区间涨幅。
+- [x] IDW-27 自定义开始晚于结束返回 400；单指数数据源失败时其余指数仍返回 200 并写入 `unavailable`；全部行情源失败返回 503。
+- [x] IDW-28 全球指数面板在 1440px 宽度为 1180px、390px 宽度为 370px，移动端排行单列且无横向溢出；浏览器控制台错误 0。
+- [x] IDW-29 `npm test` 175/175 通过；`scripts/global-indices.test.mjs` 覆盖日期筛选、基准日、跨市场前向填充、抽样、单指数降级和东财→腾讯自动回退。
+- [x] IDW-30 东财 `push2his` 与腾讯主域名临时受限时，备用链路仍返回 HTTP 200 和 8 个指数（上证/深证/恒生/纳指/标普/道指/富时100/DAX），日经225/法国CAC40/韩国KOSPI 进入 `unavailable` 并在页面显示“本期暂缺行情”，不渲染为 0%。
+- [x] IDW-31 本地验收服务 `npm run dev -- -p 3210` 可访问：`http://localhost:3210/?tab=index-dewater`；接口 `/api/global-indices` 可用，浏览器控制台错误 0。
 - [x] MB-01 近一年区间返回 243 个交易日，沪深北全 A 股 5579 只；下跌≥5000/4000/3000 家分别为 6/54/115 天（以最新快照为准）。
 - [x] MB-02 2026-11-23 午盘实时补日验证：日期为 11-23，而不是上一交易日 11-20；静态快照与实时覆盖均返回 11-23。
 - [x] MB-03 今天、昨天、近7天、一个月、三个月、半年、一年和自定义区间切换正常，分布桶与排名同步更新。
@@ -1434,16 +1445,22 @@ curl -sS -X POST 'http://127.0.0.1:3000/api/index-dewater' \
 
 ```bash
 node --test scripts/index-dewater.test.mjs
+node --test scripts/global-indices.test.mjs
 node --test scripts/market-breadth.test.mjs
 npm test
 npm run build
 npm run update:breadth
+npm run dev -- -p 3210
 curl -sS -X POST 'http://127.0.0.1:3000/api/index-dewater' \
   -H 'Content-Type: application/json' \
   -d '{"range":"1m","industries":["bank"],"stocks":[]}' -w '\nHTTP %{http_code}\n'
+curl -sS -X POST 'http://127.0.0.1:3000/api/global-indices' \
+  -H 'Content-Type: application/json' \
+  -d '{"range":"5y"}' -w '\nHTTP %{http_code}\n'
 ```
 
 `scripts/index-dewater.test.mjs` 覆盖：自定义日期校验、东财/腾讯/新浪 K 线解析、f21 权重字段归一化与无效行情过滤、新浪样本降级、行业+个股去重/非样本标记、同除数剩余点位、点位贡献与独立脱水指数分离、无剔除时走势等于官方、结论语义。
+`scripts/global-indices.test.mjs` 覆盖：今年来/近3年/近5年/自定义日期、基准日前最近交易日、跨市场前向填充、长区间抽样、单指数失败降级、东财→腾讯自动回退与无效行情过滤。
 
 ## 30. 网站每日访问统计（2026-12-17）
 

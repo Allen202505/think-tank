@@ -7,6 +7,7 @@ import {
   Minus, Plus, RefreshCw, Search, ShieldCheck, X,
 } from 'lucide-react';
 import ModuleHero from './ModuleHero';
+import GlobalIndicesCompare from './GlobalIndicesCompare';
 import RewardButton from './RewardButton';
 import { readApiResponse } from '../lib/apiResponse.mjs';
 import { marketAwareTtlMs, readJsonCache, writeJsonCache } from '../lib/browserCache.mjs';
@@ -770,7 +771,9 @@ export default function IndexDewater() {
             )}
           </section>
 
-              <BreadthDashboard
+          <GlobalIndicesCompare />
+
+          <BreadthDashboard
                 data={breadth}
                 loading={breadthLoading}
                 error={breadthError}

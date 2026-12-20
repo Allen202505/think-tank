@@ -53,6 +53,7 @@ think-tank/
 - `src/lib/leagueInvites.js`: 读取、发布和删除 Supabase 公共邀请数据；所有访客可读，登录用户只能管理自己的邀请，管理员可删除任意邀请。
 - `src/lib/leagueInvitePolicy.mjs`: 邀请错误分类（底表缺失/缺字段/RLS 拒绝）与删除模式（真删/黑名单下架）纯函数。
 - `src/lib/indexDewater.mjs` + `src/app/api/index-dewater/route.js`: 上证指数脱水计算层与接口。东财沪市 A/B 股样本分页缓存、指数/个股日线缓存、行业映射、组合去重、样本校验、点位归因、独立脱水指数和结论生成；不调用 AI。
+- `src/lib/globalIndices.mjs` + `src/app/api/global-indices/route.js`: 全球主要指数涨幅计算层与接口。覆盖 11 个全球主要指数，支持今年来/近6个月/近1年/近3年/近5年/自定义日期，按基准日收盘归一、跨市场交易日前向填充并输出区间排行与抽样走势线；东财日线优先，A 股/港股/美股及英国富时100/德国DAX失败时降级腾讯证券日线；单指数失败写入 `unavailable`。
 - `src/lib/marketSnapshot.mjs`: 全市场感知层（大师智能体数据底座）。新浪榜单/行业 + 东财指数/涨停池/单股 + 腾讯&新浪日线多源冗余；香港节点访问东财 `push2` 失败时，指数与单股快照自动回退腾讯行情，进程内缓存，纯函数可测。
 - `src/lib/masterLeagueTools.mjs`: 智能体工具层，5 个工具（概览/筛选/快照/日线/持仓）+ JSON Schema，可直接用于 function calling。
 - `src/app/api/master-league/tools/route.js`: 工具调试入口（零 LLM），`GET ?tool=&参数` 或 `POST {tool,args}`。
@@ -205,12 +206,12 @@ computeDewaterAttribution
     ├─ 图表终值：以同除数剩余点位为终点重新锚定独立脱水收益序列
     └─ 独立脱水指数：区间首日归一，倒推剩余股票日收益并复利
     ↓
-前端卡片 + 指数对比走势图 + 涨跌家数大盘 + 剔除明细 + 侧边条件浮层
+前端卡片 + 指数对比走势图 + 全球主要指数涨幅对比 + 涨跌家数大盘 + 剔除明细 + 侧边条件浮层
 ```
 
 - 页面：`src/components/IndexDewater.js`，样式在同名 CSS Module；URL 为 `?tab=index-dewater`。
 - 入口：桌面左侧导航、移动端底部导航、功能大厅均排在「行业周期分析」之后、「功能箱」之前。
-- 指数对比固定使用近一年区间；顶部当前点位取结束日收盘。大盘时间组件只控制涨跌家数统计，不触发上方脱水报告重算。
+- 指数对比固定使用近一年区间；顶部当前点位取结束日收盘。全球主要指数对比自带日期筛选，大盘时间组件只控制涨跌家数统计，均不触发脱水报告重算。
 - 动态两卡：官方指数、当前筛选方案同除数剩余点位；卡片标题随行业/个股组合实时变化，点位差直接用点数表达。
 - 图表对齐：独立脱水收益序列以截止日同除数剩余点位为终点重新锚定，保证图末值、顶部点位和当前方案剩余点位完全一致。
 - 指标口径：卡片大数字展示“同除数剩余点位”，卡片小字展示“独立区间收益”；页面不展示点位贡献榜。
@@ -224,7 +225,33 @@ computeDewaterAttribution
 - 实时补日：`POST /api/market-breadth` 对沪深北全 A 股实时列表缓存 2 分钟，结合腾讯上证指数实时行情覆盖当天；即使日 K 当天尚未落库，也不会继续显示上一交易日。
 - 脱水实时补日：`fetchIndexKline` 和 `fetchStockBarsMap` 会用腾讯实时行情替换同日日线或追加当天日线，保证盘中顶部点位、卡片截止日和图表末端一致。
 - 前端以竖向柱状图与阈值卡同行展示，今日详情压缩为摘要行。
-- 自动化：`scripts/index-dewater.test.mjs` 覆盖脱水计算；`scripts/market-breadth.test.mjs` 覆盖阈值、分布桶与排名。
+- 自动化：`scripts/index-dewater.test.mjs` 覆盖脱水计算；`scripts/global-indices.test.mjs` 覆盖全球指数区间、归一化、抽样与多源降级；`scripts/market-breadth.test.mjs` 覆盖阈值、分布桶与排名。
+
+### 全球主要指数对比（2026-12-20）
+
+```text
+用户选择今年来 / 近6个月 / 近1年 / 近3年 / 近5年 / 自定义日期
+    ↓
+POST /api/global-indices
+    ├─ 东方财富全球指数日线（11 个指数，10 分钟进程缓存）
+    ├─ A 股 / 港股 / 美股 / 英国富时100 / 德国DAX 失败时降级腾讯证券日线
+    ├─ 腾讯备用入口：proxy.finance.qq.com/newfqkline → web.ifzq.gtimg.cn/kline
+    ├─ 基准日 = 开始日期当日或之前最近交易日
+    └─ 区间涨幅 = 截止日收盘 / 基准日收盘 - 1
+    ↓
+GlobalIndicesCompare
+    ├─ 顶部摘要：领涨指数、上证指数、纳斯达克、覆盖样本
+    ├─ 多线归一化走势：起点统一 0%，最多 220 个抽样点，悬停查看各指数涨幅
+    ├─ 区间涨幅排行：点击指数显隐对应走势线，单项失败不阻断其他指数
+    └─ 浏览器缓存 global-indices-v1（最长 30 分钟）
+```
+
+- 页面组件：`src/components/GlobalIndicesCompare.js`，样式在同名 CSS Module；位于脱水走势图与涨跌家数大盘之间。
+- 时间筛选与脱水报告、大盘完全独立：切换全球指数日期不触发 `/api/index-dewater` 或 `/api/market-breadth`。
+- 口径：价格指数不含现金分红，涨跌幅按各市场本币；跨市场交易日按自然日合并，休市市场沿用最近收盘。
+- 接口字段：`range`、`asOf`、`indices[]`、`unavailable[]`、`chart{dates,series}`、`dataQuality`；单指数失败进入 `unavailable`，全部失败返回 503。
+- 降级边界：腾讯历史行情代码覆盖 `sh000001`、`sz399001`、`hkHSI`、`us.IXIC`、`us.INX`、`us.DJI`、`ukUKX`、`ftDAX30`；日经225、法国CAC40、韩国KOSPI 当前仅由东方财富提供，源不可用时页面显示“本期暂缺行情”，不会把缺失指数画成 0%。
+- 当前验证环境（2026-12-20）：东财 `push2his` 与腾讯主域名临时受限时，备用入口返回 8 个指数并明确列出 3 个暂缺指数；浏览器无错误，数据源标注为腾讯证券。
 
 ## 芒格财报侦查诊断数据流（2026-09-16）
 
