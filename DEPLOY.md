@@ -22,6 +22,23 @@
 6. 服务器 crontab 每分钟运行 `scripts/auto-deploy-tencent.sh`；push `main` 后检测到新提交即自动执行 `scripts/deploy-tencent.sh`，并校验 `/api/health` 返回的构建 commit。
 7. `scripts/run-daily-cron.sh` 由 crontab 每小时 `:35` 唤醒，只在北京时间 15:35–15:44 执行每日联赛任务。
 
+### 邮箱验证码和账号邀请
+
+生产环境使用 Resend 东京区，发信人是 `大师吵股 <noreply@mail.yieldglide.com>`。Cloudflare 管理 DKIM TXT 及 send.mail、rsend.mail 两条 CNAME，按 Resend 该域名页面的实际值配置。Supabase Site URL 设为 `https://yieldglide.com`。自定义 SMTP 使用 `smtp.resend.com`、端口 465、用户名 resend 和限定此子域名的发送密钥。当前每小时上限 30 封。凭据只写入 Supabase SMTP 密码框。若 Auth 日志出现 535，核对密钥与域名，并通过实际收信确认。
+
+1. 复用 Supabase Auth。确认项目启用 Email、允许注册、开启 Confirm email，关闭隐式确认。先配置验证过发件域名的自定义 SMTP。默认发信只适合项目团队测试。
+2. 在 Supabase Auth 中将验证码设为 6 位、有效 600 秒、重发间隔 60 秒。注册确认和 Magic Link 两个模板都使用 [email-otp.html](supabase/email-otp.html)，邮件中必须包含 `{{ .Token }}`。注册模板另保留 `{{ .ConfirmationURL }}` 链接，兼容旧密码注册页面。老用户仍能用密码登录。按发信套餐调整 Supabase 的每小时邮件上限。
+3. 可用脚本代替上述邮件配置。在本机被 Git 忽略的 `.env.local` 提供 `SUPABASE_ACCESS_TOKEN`，未配置 SMTP 时还需 `SMTP_HOST`、`SMTP_PORT`、`SMTP_USER`、`SMTP_PASS`、`SMTP_FROM`。已配好自定义 SMTP 时可全部省略这五项。管理令牌和 SMTP 凭据仅供本机配置，不放在前端、镜像或生产运行环境中。执行前核对目标项目和已有模板。默认只检查，显式 `--apply` 会替换两个模板与上述验证设置，邮件上限为 2 时会改为每小时 30 封。配置后移除本机临时管理令牌。
+4. 邀请沿用 [membership.sql](supabase/membership.sql) 中的账号、关系表及初始化函数。已有这些对象的项目无需迁移。未启用付费会员且缺少这些对象的库使用 [account-invitations.sql](supabase/account-invitations.sql) 一次性初始化。用实际 SELECT 和 RPC 检查权限与返回状态，不能只看 HEAD 的空响应。站点服务端需要 `SUPABASE_SERVICE_ROLE_KEY`，浏览器只使用 `NEXT_PUBLIC_SUPABASE_URL` 和 `NEXT_PUBLIC_SUPABASE_ANON_KEY`。不需要打开付费会员。合规和会员模拟模式禁用新账号邀请接口。
+5. 发布前用两个授权测试邮箱核对收信、验证码登录、老用户密码登录、邀请码带入与实际数据库记录。旧自动确认账号不能据此认定已验证过邮箱。核查老账号白名单、绑定邮箱及密码状态，尤其是有额外权限的账号。回滚时保留邮箱确认，避免重新放开无验证注册。
+
+```sh
+node --env-file=.env.local scripts/configure-email-otp.mjs
+node --env-file=.env.local scripts/configure-email-otp.mjs --apply
+```
+
+若 Supabase 仍允许邮箱自动确认，站点会停止请求验证码，已有账户可用密码登录。参阅 [Supabase 自定义 SMTP](https://supabase.com/docs/guides/auth/auth-smtp) 和 [验证码模板](https://supabase.com/docs/guides/auth/auth-email-passwordless)。
+
 ### 合规模式开关
 
 在 `/opt/think-tank/.env.production` 中设置：

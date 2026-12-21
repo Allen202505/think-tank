@@ -29,6 +29,25 @@ async function proxy(request, { params }) {
       requestUrl.search,
     );
 
+    const endpoint = resolvedParams.path.join('/');
+    if (request.method === 'POST' && ['auth/v1/otp', 'auth/v1/verify'].includes(endpoint)) {
+      const sending = endpoint === 'auth/v1/otp';
+      const burst = rateLimit(endpoint + ':' + getClientIp(request), {
+        limit: sending ? 6 : 20, windowMs: 60000,
+      });
+      if (!burst.ok) return limitResponse(burst.retryAfter);
+      if (sending) {
+        // Do not open registration with implicit confirmation while setting up email OTP.
+        const settings = await fetch(new URL('/auth/v1/settings', upstreamUrl), {
+          headers: { apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY },
+          cache: 'no-store', signal: AbortSignal.timeout(8000),
+        });
+        if (!settings.ok || (await settings.json()).mailer_autoconfirm !== false) {
+          return Response.json({ code: 'otp_unavailable', message: '邮箱验证服务尚未就绪' }, { status: 400 });
+        }
+      }
+    }
+
     const headers = new Headers(request.headers);
     for (const name of REQUEST_SKIP_HEADERS) headers.delete(name);
     headers.set('Accept-Encoding', 'identity');

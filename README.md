@@ -153,6 +153,8 @@ COMPLIANCE_MODE=1 MEMBERSHIP_ENABLED=1 MEMBERSHIP_TEST_MODE=1 MEMBERSHIP_STORE=l
 
 ## 快速开始
 
+建议使用 Node.js 22 或 24。
+
 ```bash
 npm install
 cp .env.example .env.local   # 填入你的 DeepSeek API Key（用于免费体验额度）
@@ -164,15 +166,16 @@ npm run dev:compliance       # 合规模拟体验版
 
 本项目支持注册/登录（Supabase Auth），用于**云端同步你的「我的股票池」**：
 
-- 注册后**自动登录**，无需邮箱验证
+- 使用邮箱和 6 位验证码完成注册或登录，验证码 10 分钟内有效，60 秒后可重发。发件人是 `大师吵股 <noreply@mail.yieldglide.com>`。已有密码的账号仍可用原密码登录。
+- 完整版登录后在账户里复制专属链接。手机从 Aa → 我的账户进入。好友无需手填邀请码，也可在验证前修改或清空。
 - 「我的股票池」登录后自动同步到云端，换设备也能同步
 - **你的 API Key 仍只保存在本地浏览器，不上传**，云端只存股票池与非敏感配置
 - 每位用户仅能访问自己的数据（RLS 行级安全）
 
 ### 启用步骤（可选）
 
-1. 在 [Supabase](https://supabase.com) 新建项目，关闭 **Authentication → Sign In / Providers → Confirm email**
-2. 打开 **SQL Editor**，粘贴并运行 [`supabase/schema.sql`](./supabase/schema.sql)（建表 + RLS）
+1. 在 [Supabase](https://supabase.com) 新建项目，开启 **Authentication → Sign In / Providers → Confirm email**，完成 [SMTP 和验证码模板配置](DEPLOY.md#邮箱验证码和账号邀请)
+2. 打开 **SQL Editor**，粘贴并运行 [`supabase/schema.sql`](./supabase/schema.sql)（建表 + RLS）。账号邀请需要服务端密钥。未部署会员表的新库执行一次 [邀请初始化](supabase/account-invitations.sql)，已部署会员表的环境无需重复执行。
 3. 在 **Project Settings → API** 复制 `Project URL` 与 `anon public` key
 4. 填入 `.env.local`：
 
@@ -188,7 +191,9 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_xxx
 本项目免费，但站长不承担所有用户的模型调用成本：
 
 - 每位访客默认有 **2 次免费体验**（用站长的 Key）
-- 2 次用完后，点击页面的「🔑 AI 设置」，填入**你自己的 API Key** 继续使用
+- 手机版首页的「投资圆桌」显示剩余次数。没有草稿和最近讨论时，可点行情问题填入输入框，确认后再发起讨论。
+- 完整版手机浏览器在关闭会员功能时可登录获取邀请链接。好友通过链接验证邮箱并注册后，邀请人可用额外 2 次体验。奖励使用量按浏览器记录，微信内置浏览器不显示这项奖励。专属链接可反复使用，仅带随机邀请码，浏览器保存邀请来源 7 天。
+- 也可直接在「AI 设置」填入**你自己的 API Key**。PC 仍按原规则在用完后提示配置。会员积分和合规模式不参与体验奖励。
 - 站长默认模型为 **DeepSeek-V4.1-Flash**（API ID `deepseek-flash`），默认关闭思考模式以控制成本
 - 支持 DeepSeek / OpenAI / Kimi / 通义千问 / 任意 OpenAI 兼容服务（Base URL 与模型名都可自定义）
 - **你的 Key 只保存在你自己的浏览器本地（localStorage）**，请求时即用即弃，不会上传保存到服务器
@@ -225,9 +230,9 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_xxx
 - 权重使用流通市值并与上证指数 f117 口径对齐，避免 A+H 公司的 H 股混入权重。V1 使用当前沪市 A/B 股样本，未接入历史成分股和历史股本，因此明确标注为“复刻口径”。
 - 接口：`POST /api/index-dewater`、`POST /api/global-indices` 与 `POST /api/market-breadth`；大盘历史快照通过 `npm run update:breadth` 更新；接口在交易时段还会用实时沪深北 A 股快照覆盖当天数据；脱水指数与剔除个股同样会补入腾讯实时行情，避免日 K 尚未落库导致日期停留在上一交易日。
 
-## 分享入口已下线（2026-10-13）
+## 历史结果分享（2026-10-13 下线）
 
-平台已移除所有分享入口：侧栏「分享给好友」、结果区「分享链接」与「分享海报」、分享页顶部按钮。桌面侧栏原微信联系位置已于 2026-12-20 单独恢复为「问题反馈」入口，仅提供个人微信二维码用于反馈问题或建议，不恢复任何分享能力。
+历史结果分享与手机体验邀请独立。已移除的旧入口包括侧栏「分享给好友」、结果区「分享链接」与「分享海报」、分享页顶部按钮。桌面侧栏原微信联系位置已于 2026-12-20 单独恢复为「问题反馈」入口，仅提供个人微信二维码用于反馈问题或建议，不恢复任何分享能力。
 
 - 结果区不再生成新的分享链接，历史已生成的 `/share/<id>` 仍可打开阅读当时的只读快照。
 - 快照数据与其脱敏规则（不含 API Key、用户股票池或上传文件内容）保持不变。

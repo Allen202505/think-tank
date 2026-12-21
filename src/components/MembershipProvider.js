@@ -4,13 +4,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '../lib/authProvider';
 import { useMembershipConfig } from './ComplianceModeProvider';
 import {
-  clearPendingInviteCode,
   clearTestUser,
-  getPendingInviteCode,
   getTestUser,
   membershipFetch,
   setMembershipClientTestMode,
-  setPendingInviteCode,
   setTestUser,
 } from '../lib/membershipClient';
 import { setMembershipGate } from '../lib/aiGate';
@@ -53,26 +50,10 @@ export default function MembershipProvider({ children }) {
     setLoading(true);
     setError('');
     try {
-      let res = await membershipFetch('/api/membership/status');
-      let data = await res.json().catch(() => ({}));
+      const res = await membershipFetch('/api/membership/status');
+      const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) throw new Error(data.error || '会员状态加载失败');
 
-      // 登录后自动绑定通过邀请链接/注册页保存的邀请码
-      const pending = getPendingInviteCode();
-      if (pending && data.user && !data.account?.referredBy && !data.account?.referralRewarded) {
-        try {
-          const inv = await membershipFetch('/api/membership/invite', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code: pending }),
-          });
-          if (inv.ok || inv.status === 400) clearPendingInviteCode();
-          if (inv.ok) {
-            res = await membershipFetch('/api/membership/status');
-            data = await res.json().catch(() => data);
-          }
-        } catch { /* 邀请码绑定失败不阻断会员页面 */ }
-      }
       setStatus(data);
     } catch (e) {
       setError(e?.message || '会员状态加载失败');
@@ -85,19 +66,10 @@ export default function MembershipProvider({ children }) {
     setMembershipClientTestMode(config.enabled && config.testMode);
   }, [config.enabled, config.testMode]);
 
-  // 初始化测试账号 + 邀请链接
+  // 初始化测试账号。真实邀请仅在邮箱验证码验证成功后绑定。
   useEffect(() => {
     if (typeof window === 'undefined') return;
     setTestUserState(getTestUser());
-    try {
-      const url = new URL(window.location.href);
-      const invite = String(url.searchParams.get('invite') || '').trim().toUpperCase();
-      if (invite) {
-        setPendingInviteCode(invite);
-        url.searchParams.delete('invite');
-        window.history.replaceState({}, '', url.toString());
-      }
-    } catch { /* ignore */ }
     const sync = () => setTestUserState(getTestUser());
     window.addEventListener('membership-test-user', sync);
     return () => window.removeEventListener('membership-test-user', sync);

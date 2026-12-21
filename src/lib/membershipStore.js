@@ -1,5 +1,5 @@
 // 会员/积分存储层：测试环境用本地 JSON 文件，生产环境用 Supabase service_role。
-// 本地测试模式（MEMBERSHIP_TEST_MODE=1 或 MEMBERSHIP_STORE=local）不写远端数据库。
+// 会员模拟账户走本地存储。真实邮箱账户的独立邀请服务使用 Supabase，会员测试模式禁用该接口。
 import { randomBytes, randomUUID } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -739,4 +739,25 @@ export async function getMembershipOrderByOutTradeNo(outTradeNo) {
 
 export async function completeMembershipOrder(outTradeNo, opts = {}) {
   return useLocal() ? completeOrderLocal(outTradeNo, opts) : completeOrderSupabase(outTradeNo, opts);
+}
+
+// Account links work independently of the paid membership switch. Never mix test users
+// from the local membership simulator with authenticated Supabase identities.
+export async function getAccountInvitation(user) {
+  const ready = supabaseReady();
+  if (!ready.ok) return ready;
+  const ensured = await ensureAccountSupabase(user);
+  if (!ensured.ok) return ensured;
+  const { count, error } = await ready.client.from('membership_referrals')
+    .select('id', { head: true, count: 'exact' })
+    .eq('inviter_user_id', user.id).neq('status', 'cancelled');
+  if (error) return dbError(error);
+  return {
+    ok: true, code: ensured.account.inviteCode, invited: count,
+    bound: Boolean(ensured.account.referredBy),
+  };
+}
+
+export async function bindAccountInvitation(user, code) {
+  return applyInviteCodeSupabase(user, code);
 }

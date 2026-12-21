@@ -37,6 +37,21 @@ think-tank/
 └── package.json
 ```
 
+## H5 体验邀请与行情提问
+
+- `MobileMarkets` 的两个预览分别设置 15 秒超时，脱水详情仍可复用正在读取的报告。仅公开汇总字段传入 `marketQuestion`。首页 `QuickDebate` 的快捷问题只改草稿。
+- `MobileTrial` 在完整版、未开启会员、非微信内置的手机浏览器工作。基础次数用完后触发 `trial-offer`。登录后读取账号的未取消邀请数，有一条即可额外使用 2 次，打开邀请面板每 10 秒检查并在回到前台时更新。`thinktank_h5_bonus_used` 在浏览器双写取较大值。服务端每日 IP 限额和 BYOK 规则不变。
+
+## 邮箱验证码和邀请关系
+
+- 生产邮件链路为站点同源代理 → Supabase Auth → Resend SMTP → 收件邮箱。Confirm email 已启用，发送域名为 mail.yieldglide.com。登录模板仅含验证码，注册模板兼容旧密码注册确认链接。邮件凭据不随应用镜像部署。
+- 生产库使用 `supabase/account-invitations.sql` 初始化账号、欢迎流水、关系和仅限 service_role 的初始化函数。三表启用 RLS，邀请人和被邀请人不能相同，invitee_user_id 唯一。即使关闭支付，账号初始化也会写入兼容的欢迎流水，不会自动开通会员。
+
+- `AuthProvider` 通过同源代理调用 Supabase `signInWithOtp` 和 `verifyOtp(type=email)`。验证码只存在输入框和验证请求中。保留旧密码登录。会话变化后在独立 effect 中同步股票池，避免在认证回调锁内发请求。若自动确认仍开启，代理拒绝 OTP 发送。每 IP 每分钟发信 6 次、验证 20 次，另有 Supabase 自身限流。
+- `AuthProvider` 读取 `?invite=` 后移除该参数。匿名访问在 `tt_pending_invite_code` 暂存 8 位十六进制邀请码和 7 天截止时间。验证成功后使用新会话发起绑定，不在一般登录、读取会员状态或刷新时自动绑定。
+- `GET /api/account/invite` 获取当前账户公用邀请码和非取消的邀请数量，`POST` 只提交 code。服务端用 Supabase 校验 Bearer 身份、OTP 会话、邮箱确认时间与 24 小时注册窗口。每 IP 每分钟分别 90 和 12 次。会话失效 401，合规、会员测试或超时账号绑定 403，无效、自邀、重复 400，限流 429，存储异常 503。失败不撤销登录。
+- 复用 Supabase `membership_accounts.invite_code` 和 `membership_referrals`，真实账号邀请独立于会员开关，链接按当前域名拼接。被邀请用户唯一，先插入关系再更新账户 referred_by。两次写入尚非同一事务，异常需以关系表为准。会员积分继续按原有首次有效研究规则结算。无需新增 SQLite 或挂载卷。
+
 ## H5 阅读与状态
 
 - 以 900px 为界。手机使用完成轮次归档和历史重建，桌面保留原 1200ms 防抖和历史读取方式。文字头像缩写仅以窄屏 CSS 展示，保留原始头像数据。行情预览仅在手机首页启动，完整报告继续使用相同的数据口径与缓存键。
@@ -437,7 +452,7 @@ Supabase share_results（service_role 写入）
 - `src/app/api/share-results/route.js`：生成分享链接；按 IP 每小时 30 次限流，错误区分参数错误、服务未初始化和数据库异常。
 - `src/lib/shareResultsDb.js`：生产使用 `SUPABASE_SERVICE_ROLE_KEY` 读写 `share_results`；本地开发使用进程内 Map，避免本机网络不可达时阻塞，不用于生产持久化。
 - `src/app/share/[id]/page.js`：公开动态只读页；服务端按随机 ID 查询，设置 `noindex`，不要求登录。
-- 分享入口（`ShareResultButton`、`ShareLinkActions`、`ShareInvite`）已于 2026-10-13 全部移除；只读快照页与生成接口保留，历史链接仍可访问，但前端不再提供任何生成或二次分享入口。
+- 分享入口（`ShareResultButton`、`ShareLinkActions`、`ShareInvite`）已于 2026-10-13 全部移除；只读快照页与生成接口保留，历史链接仍可访问，但前端不再提供结果快照生成或二次分享入口。
 - `supabase/share_results.sql` / `supabase/schema.sql`：创建 `share_results`，RLS 开启但不向 anon/authenticated 授权；仅 service_role 有 select/insert 权限，避免通过公开 anon key 枚举分享数据。
 - 分享链接是不可变快照：原分析重新生成不会回写旧链接；当前不做撤回、过期、浏览计数和跨设备管理。
 
@@ -449,17 +464,18 @@ Supabase share_results（service_role 写入）
 ensureAiReady()
     ├─ 已配置用户 Key → 放行，不消耗免费次数
     ├─ 仍有免费次数 → 放行
-    └─ 免费次数用尽 → 打开 AI 设置，提示配置自己的 API Key
+    ├─ 符合条件的手机访客基础次数用尽且未获奖 → 邀请面板或 AI 设置
+    └─ 其他额度用尽 → 打开 AI 设置
     ↓
 consumeFree()
     ├─ localStorage: thinktank_free_quota
     └─ Cookie: thinktank_free_quota（取较大值，防刷新重置）
 ```
 
-- `FREE_LIMIT = 2`：每位未配置 Key 的访客前 2 次可用，第 3 次起被拦截。
+- `FREE_LIMIT = 2`：未配置 Key 的访客有 2 次基础额度，用完后按上述 H5 邀请与设置路径处理。
 - 用户 Key 只保存在浏览器本地，随请求传给服务端即用即弃，不写数据库。
 - 服务端 `guardFreeDaily()` 的按 IP 每日免费总量仍是独立的防滥用兜底，不替代前端每位访客额度。
-- **会员模式优先级更高**：`MembershipProvider` 通过 `setMembershipGate()` 注册闸门后，`ensureAiReady()` 只检查登录态（未登录打开登录/测试登录），`consumeFree()` 直接放行，由服务端 `withMembershipRoute` 统一按积分扣减；完整版（会员关闭）继续使用上述 2 次免费 + BYOK 逻辑。
+- **会员模式优先级更高**：`MembershipProvider` 通过 `setMembershipGate()` 注册闸门后，`ensureAiReady()` 优先执行该闸门，`consumeFree()` 直接放行，由服务端 `withMembershipRoute` 统一按积分扣减；未登录或未启用会员时使用访客额度和 BYOK 逻辑。
 
 ## 合规模式架构（2026-12-17）
 

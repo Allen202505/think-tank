@@ -28,3 +28,12 @@ export function sparkline(values) {
     return x.toFixed(1) + ',' + y.toFixed(1);
   }).join(' ');
 }
+
+export function marketQuestion(index, fish) {
+  if (index) {
+    const gap = Number((index.official - index.point).toFixed(2));
+    if (gap > 0 && index.removed.length <= 6) return '剔除' + index.removed + '，上证为何少' + gap + '点？';
+    return '上证脱水后为' + index.point.toFixed(2) + '点，怎么看？';
+  }
+  return fish ? '鱼池温度' + fish.score + '分，反映了什么？' : '';
+}

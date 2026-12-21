@@ -3,18 +3,18 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { useComplianceMode } from './ComplianceModeProvider';
-import { fishSnapshot, dewaterSnapshot } from '../lib/mobileMarket.mjs';
+import { fishSnapshot, dewaterSnapshot, marketQuestion } from '../lib/mobileMarket.mjs';
 
 let pendingFish;
 let lastFish;
-async function fishPreview() {
+async function fishPreview(signal) {
   if (lastFish?.until > Date.now()) return lastFish.snapshot;
   if (pendingFish) return pendingFish;
   pendingFish = import('../data/masterPools').then(async ({ PRESET_POOLS }) => {
     const pool = PRESET_POOLS.find(item => item.id === 'pool_cambrian');
     // No poolId, account headers or credentials. The full pool may include private price levels.
     const response = await fetch('/api/pools', {
-      method: 'POST', credentials: 'omit',
+      method: 'POST', credentials: 'omit', signal,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ symbols: pool.symbols, days: 30, period: 'today' }),
     });
@@ -27,9 +27,9 @@ async function fishPreview() {
   return pendingFish;
 }
 
-async function indexPreview() {
+async function indexPreview(signal) {
   const { loadDewaterReport, savedSelection } = await import('../lib/indexDewaterClient.mjs');
-  return dewaterSnapshot(await loadDewaterReport(savedSelection()));
+  return dewaterSnapshot(await loadDewaterReport({ ...savedSelection(), signal }));
 }
 
 function usePreview(enabled, load, retry) {
@@ -37,11 +37,26 @@ function usePreview(enabled, load, retry) {
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    const refresh = () => {
-      if (document.hidden) return;
+    let loading = false;
+    const refresh = async () => {
+      if (document.hidden || loading) return;
+      loading = true;
       setData(value => value || undefined);
-      load().then(result => { if (active) setData(result); })
-        .catch(() => { if (active) setData(null); });
+      // A detail page may reuse this request after navigation. Keep its original deadline.
+      const controller = new AbortController();
+      const deadline = setTimeout(() => {
+        controller.abort();
+        if (active) setData(null);
+      }, 15000);
+      try {
+        const result = await load(controller.signal);
+        if (active && !controller.signal.aborted) setData(result);
+      } catch {
+        if (active) setData(null);
+      } finally {
+        clearTimeout(deadline);
+        loading = false;
+      }
     };
     refresh();
     const timer = setInterval(refresh, 60_000);
@@ -65,7 +80,7 @@ function Preview({ title, data, children, onOpen, onRetry }) {
   );
 }
 
-export default function MobileMarkets({ home, onSwitch, openFish }) {
+export default function MobileMarkets({ onMarketIdea, home, onSwitch, openFish }) {
   const { enabled: compliance } = useComplianceMode();
   const [active, setActive] = useState(false);
   const [showFish, setShowFish] = useState(false);
@@ -88,6 +103,9 @@ export default function MobileMarkets({ home, onSwitch, openFish }) {
   }, [home, compliance]);
   const index = usePreview(active, indexPreview, retryIndex);
   const fish = usePreview(active && showFish, fishPreview, retryFish);
+  useEffect(() => {
+    if (active) onMarketIdea(marketQuestion(index, showFish && fish));
+  }, [active, index, fish, showFish, onMarketIdea]);
   const sameDay = index && (!showFish || fish?.date === index.date);
   return (
     <section className="market-snapshot" aria-label="市场速览">

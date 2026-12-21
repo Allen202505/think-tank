@@ -4,9 +4,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronLeft, History, Search, Settings2, UserRound, X } from 'lucide-react';
 import { useComplianceMode } from './ComplianceModeProvider';
 import MembershipEntry from './MembershipEntry';
+import { useAuth } from '../lib/authProvider';
+import MobileTrial from './MobileTrial';
 
 export default function MobileShell({ tab, onSwitch, t, theme, onToggleTheme, historyDisabled, tool, onOpenHistory, home, setHome, items, onOpenAiSettings, onOpenAuth }) {
   const { enabled: complianceMode } = useComplianceMode();
+  const { user } = useAuth();
   const brandTitle = complianceMode ? t('complianceMobileBrandTitle') : t('title');
 
   const panel = useRef(null);
@@ -124,6 +127,7 @@ export default function MobileShell({ tab, onSwitch, t, theme, onToggleTheme, hi
           <button type="button" className="mobile-icon-btn phone-aa" aria-haspopup="dialog" onClick={openReader} aria-label="阅读与账户设置">Aa</button>
         </div>
       </header>
+      <MobileTrial />
       <dialog className="phone-sheet phone-settings" ref={panel} onClose={() => setOutline([])} aria-label="阅读与账户设置"
         onClick={e => { if (e.target === e.currentTarget) panel.current.close(); }}>
         <div>
@@ -155,7 +159,7 @@ export default function MobileShell({ tab, onSwitch, t, theme, onToggleTheme, hi
             </nav>
           )}
           <button type="button" className="phone-setting" onClick={() => { panel.current.close(); onOpenAiSettings(); }}><Settings2 size={18} />AI 设置</button>
-          <button type="button" className="phone-setting" onClick={() => { panel.current.close(); onOpenAuth(); }}><UserRound size={18} />登录 / 注册</button>
+          <button type="button" className="phone-setting" onClick={() => { panel.current.close(); onOpenAuth(); }}><UserRound size={18} />{user ? '我的账户' : '登录 / 注册'}</button>
         </div>
       </dialog>
     </>

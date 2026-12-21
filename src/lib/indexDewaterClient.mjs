@@ -27,7 +27,7 @@ export function savedSelection() {
 }
 
 // Share both the completed report and the in-flight request when opening a preview.
-export function loadDewaterReport({ range = ANALYSIS_RANGE, startDate = '', endDate = '', industries, stocks, force = false }) {
+export function loadDewaterReport({ range = ANALYSIS_RANGE, startDate = '', endDate = '', industries, stocks, signal, force = false }) {
   const key = selectionKey(range, startDate, endDate, industries, stocks);
   if (!force) {
     const cached = readJsonCache(RESULT_CACHE_SCOPE, key)?.value;
@@ -35,7 +35,7 @@ export function loadDewaterReport({ range = ANALYSIS_RANGE, startDate = '', endD
     if (pending.has(key)) return pending.get(key);
   }
   const task = fetch('/api/index-dewater', {
-    method: 'POST',
+    method: 'POST', signal,
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ range, startDate, endDate, industries, stocks, force }),
   }).then(async response => {

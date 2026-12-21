@@ -10,6 +10,7 @@ import { messages } from '../i18n/messages';
 import { Card, MasterAvatar, MiniBtn } from '../components/ui';
 import MasterProfileModal from '../components/MasterProfileModal';
 import MobileShell from '../components/MobileShell';
+import { TrialBalance } from '../components/MobileTrial';
 import FeatureHall from '../components/FeatureHall';
 import { mobileCatalog } from '../lib/mobileCatalog.mjs';
 import AiSettingsModal from '../components/AiSettingsModal';
@@ -341,6 +342,7 @@ export default function Home() {
   const [supplementValue, setSupplementValue] = useState('');
   const questionRef = useRef(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [marketIdea, setMarketIdea] = useState('');
   const [mobileHome, setMobileHome] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [nextQuestion, setNextQuestion] = useState('');
@@ -1329,7 +1331,7 @@ export default function Home() {
       const hit = findHistoryHit(question.trim(), [...effectiveSelected].sort().join(','));
       if (hit) { restoreHistory(hit); return; }
     }
-    if (!ensureAiReady()) return; // 免费次数用尽且未配置 Key → 弹设置
+    if (!ensureAiReady()) return; // 未命中历史才检查体验额度
     consumeFree();
     // 自动判定聊天方式：1 位大师 = 单聊，≥2 位 = 群聊
 
@@ -1707,9 +1709,9 @@ export default function Home() {
         </aside>
         <div className={`app-main${tab === 'ask' ? ' app-main-chat' : ''}`}>
       {complianceMode && <ComplianceBanner t={t} />}
-      <FeatureHall items={catalog} onSwitch={openMobileFeature} home={mobileHome}
+      <FeatureHall onMarketIdea={setMarketIdea} items={catalog} onSwitch={openMobileFeature} home={mobileHome}
         openFish={() => { setFishRequest(n => n + 1); openMobileFeature('pools'); }}>
-        <QuickDebate members={mobileMembers} busy={busyDebating} question={homeQuestion}
+        <QuickDebate marketIdea={marketIdea} members={mobileMembers} busy={busyDebating} question={homeQuestion}
           onChange={result ? setNextQuestion : setQuery} onChoose={() => startFromHome(true)}
           onSubmit={() => startFromHome()} onResume={resumeFromHome}
           recent={result || busyDebating ? query : historyList[0]?.query} />
@@ -2122,6 +2124,7 @@ export default function Home() {
                 )}
 
                 {resultOutputComplete && <RewardButton />}
+                {resultOutputComplete && <TrialBalance compact />}
                 <div className={`followup-section${resultOutputComplete ? '' : ' phone-waiting'}`}>
                   {error && rounds.length > 0 && <div className="error-msg phone-followup-error" role="alert">{error}</div>}
                   <label className="followup-label">{t('followupLabel')}</label>

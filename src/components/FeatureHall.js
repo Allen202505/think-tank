@@ -26,7 +26,7 @@ function Directory({ items, onSelect }) {
   ));
 }
 
-export default function FeatureHall({ items, onSwitch, home, openFish, children }) {
+export default function FeatureHall({ items, onSwitch, home, openFish, onMarketIdea, children }) {
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState(null);
   const [draft, setDraft] = useState([]);
@@ -67,7 +67,7 @@ export default function FeatureHall({ items, onSwitch, home, openFish, children 
       {!results && (
         <>
           {children}
-          <MobileMarkets home={home} onSwitch={select} openFish={openFish} />
+          <MobileMarkets onMarketIdea={onMarketIdea} home={home} onSwitch={select} openFish={openFish} />
           <section className="catalog-common">
             <div className="phone-row">
               <h2>我的常用</h2>

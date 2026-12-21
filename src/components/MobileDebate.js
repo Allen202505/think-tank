@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChartNoAxesCombined, ChevronRight, History, Landmark, Layers, RefreshCw, X } from 'lucide-react';
 import { MasterAvatar } from './ui';
+import { TrialBalance } from './MobileTrial';
 
 const questions = [
   ['英伟达的护城河，未来五年还牢固吗？', '怎么看一家公司的自由现金流？', '降息如何影响银行的盈利能力？'],
@@ -31,13 +32,22 @@ export function QuestionIdeas({ onPick }) {
   );
 }
 
-export function QuickDebate({ members, busy, question, onChange, onChoose, onSubmit, recent, onResume }) {
+export function QuickDebate({ marketIdea, members, busy, question, onChange, onChoose, onSubmit, recent, onResume }) {
   const field = useRef(null);
+  const [idea, setIdea] = useState(0);
+  const suggestions = questions.flat();
+  const suggestion = idea === 0 && marketIdea ? marketIdea : suggestions[idea];
   return (
     <section className="quick-debate" aria-label="大师 PK 快捷讨论">
       <div className="quick-composer">
+        <svg className="debate-waves" viewBox="0 0 360 160" preserveAspectRatio="none" aria-hidden="true">
+          {Array.from({ length: 20 }, (_, i) => (
+            <path key={i} d={`M ${80 + i * 8} 170 C 220 ${158 - i * 5}, 270 ${-46 + i * 5}, 375 ${-8 + i * 4}`} />
+          ))}
+        </svg>
+        <div className="quick-heading"><strong>投资圆桌</strong><TrialBalance /></div>
         <textarea ref={field} rows={2} aria-label="向大师提问" value={question} disabled={busy}
-          placeholder={busy ? '大师们正在讨论中…' : '想听听大师们怎么看？'}
+          placeholder={busy ? '大师们正在讨论中…' : '今天想和大师聊什么？'}
           onChange={e => onChange(e.target.value)} />
         <div className="phone-row">
           <button type="button" className="quick-members" aria-label="选择讨论成员" disabled={busy} onClick={onChoose}>
@@ -53,6 +63,14 @@ export function QuickDebate({ members, busy, question, onChange, onChoose, onSub
           </button>
         </div>
       </div>
+      {!busy && !question && !recent && (
+        <div className="quick-idea">
+          <button type="button" onClick={() => { onChange(suggestion); field.current?.focus(); }}>
+            <span>试试</span>{suggestion}
+          </button>
+          <button type="button" aria-label="换个问题" onClick={() => setIdea((idea + 1) % suggestions.length)}><RefreshCw size={15} /></button>
+        </div>
+      )}
       {recent && <button type="button" className="quick-resume" onClick={onResume}>
         <History size={15} />{busy ? '讨论中' : '继续讨论'}<span>{recent}</span><ChevronRight size={15} />
       </button>}

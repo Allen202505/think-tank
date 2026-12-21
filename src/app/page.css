@@ -3091,3 +3091,14 @@ a.sp-flower-go { display: inline-flex; align-items: center; text-decoration: non
   .cr-perspective-card { padding: 15px 14px; }
   .cr-timeline li { grid-template-columns: 72px minmax(0, 1fr); }
 }
+
+.auth-keyrow .auth-input { min-width: 0; }
+.auth-invite summary { color: var(--text-muted); font-size: 13px; cursor: pointer; padding-block: 6px; }
+.auth-invite[open] .auth-input { margin-block: 4px; }
+.auth-show:disabled { opacity: .7; cursor: default; }
+@media (max-width: 900px) {
+  .auth-panel .auth-input { font-size: 16px; min-height: 46px; }
+  .auth-panel .auth-submit, .auth-panel .auth-signout, .auth-panel .auth-modes button { min-height: 44px; }
+  .auth-invite summary { padding-block: 12px; }
+  .auth-panel .auth-small, .auth-panel .auth-tip { font-size: 13px; }
+}

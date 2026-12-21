@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeInviteCode, pendingCode } from './emailInvite.mjs';
 import { getSupabase } from './supabaseClient';
 
 export const TEST_USER_KEY = 'tt_test_user';
@@ -23,13 +24,13 @@ export function clearTestUser() {
 }
 
 export function getPendingInviteCode() {
-  try { return String(localStorage.getItem(PENDING_INVITE_KEY) || '').trim(); } catch { return ''; }
+  try { return pendingCode(localStorage.getItem(PENDING_INVITE_KEY)); } catch { return ''; }
 }
 
 export function setPendingInviteCode(code) {
   try {
-    const value = String(code || '').trim().toUpperCase();
-    if (value) localStorage.setItem(PENDING_INVITE_KEY, value);
+    const value = normalizeInviteCode(code);
+    if (value) localStorage.setItem(PENDING_INVITE_KEY, JSON.stringify({ code: value, expires: Date.now() + 7 * 86400000 }));
     else localStorage.removeItem(PENDING_INVITE_KEY);
   } catch { /* ignore */ }
 }

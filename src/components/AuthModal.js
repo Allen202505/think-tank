@@ -1,168 +1,184 @@
 'use client';
 
-// 登录/注册弹窗：使用 Supabase Auth（邮箱+密码）。
-// 原则：API Key 不存服务器，只留在用户本地；这里只管理账号与股票池同步。
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../lib/authProvider';
-import { supabaseEnabled } from '../lib/supabaseClient';
-import { useMembershipConfig } from './ComplianceModeProvider';
-import { setPendingInviteCode } from '../lib/membershipClient';
+import { useComplianceMode, useMembershipConfig } from './ComplianceModeProvider';
+import { getPendingInviteCode } from '../lib/membershipClient';
+import { authError, normalizeInviteCode } from '../lib/emailInvite.mjs';
+import AccountInvite from './AccountInvite';
 
 export default function AuthModal({ open, onClose }) {
-  const { signIn, signUp, signOut, user } = useAuth();
-  const { enabled: membershipEnabled } = useMembershipConfig();
-  const [mode, setMode] = useState('login'); // login | signup
+  const { signIn, sendCode, verifyCode, signOut, user } = useAuth();
+  const { enabled: membershipEnabled, testMode } = useMembershipConfig();
+  const { enabled: compliance } = useComplianceMode();
+  const allowInvite = !compliance && !testMode;
+  const [mode, setMode] = useState('otp');
   const [email, setEmail] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [otp, setOtp] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
   const [showPw, setShowPw] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [saved, setSaved] = useState(false);
   const [inviteCode, setInviteCode] = useState('');
+  const [retryAt, setRetryAt] = useState(0);
+  const [remaining, setRemaining] = useState(0);
+  const codeInput = useRef(null);
+  const visit = useRef(0);
+  const address = email.trim().toLowerCase();
+  const sent = Boolean(address && address === sentTo);
 
   useEffect(() => {
-    if (!open) return;
+    visit.current++;
+    setPassword('');
+    setOtp('');
+    setShowPw(false);
+    setBusy('');
     setError('');
     setNotice('');
-    setLoading(false);
-    setMode('login');
-    setInviteCode('');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+    if (open) {
+      setMode('otp');
+      setInviteCode(allowInvite ? getPendingInviteCode() : '');
+    }
+  }, [open, allowInvite]);
+
+  useEffect(() => {
+    if (!open || !retryAt) return;
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
+      setRemaining(seconds);
+      if (!seconds) setRetryAt(0);
+    };
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [open, retryAt]);
 
   if (!open) return null;
-
-  const switchMode = (m) => { setMode(m); setError(''); setNotice(''); };
-
-  const doSubmit = async () => {
+  const reset = next => {
+    setMode(next);
     setError('');
     setNotice('');
-    if (!email.trim() || !password) { setError('请填写邮箱和密码'); return; }
-    if (mode === 'signup' && password.length < 6) { setError('密码至少 6 位'); return; }
-    if (mode === 'signup' && password !== confirm) { setError('两次输入的密码不一致'); return; }
-    setLoading(true);
+    setOtp('');
+    setPassword('');
+    setShowPw(false);
+  };
+
+  const submit = async (event, resend = false) => {
+    event.preventDefault();
+    if (busy) return;
+    const step = mode === 'password' ? 'password' : !sent || resend ? 'send' : 'verify';
+    const current = visit.current;
+    setError('');
+    setNotice('');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return setError('请填写有效邮箱地址。');
+    if (step === 'send' && Date.now() < retryAt) return;
+    if (step === 'password' && !password) return setError('请输入密码。');
+    if (step === 'verify' && !/^\d{6}$/.test(otp)) return setError('请填写邮件中的 6 位验证码。');
+    if (step === 'verify' && inviteCode.trim() && !normalizeInviteCode(inviteCode)) {
+      return setError('邀请码应为 8 位，请检查或清空后继续。');
+    }
+    setBusy(step);
     try {
-      if (mode === 'signup' && inviteCode.trim()) setPendingInviteCode(inviteCode);
-      if (mode === 'login') {
-        await signIn(email.trim(), password);
-        setSaved(true);
-        setTimeout(() => { setSaved(false); onClose(); }, 600);
-      } else {
-        const data = await signUp(email.trim(), password);
-        // 若邮件需验证，则给提示；否则直接关闭
-        if (data?.user && !data.session) {
-          setNotice('注册成功！请到邮箱里点确认链接，然后回来登录。');
-        } else {
-          setSaved(true);
-          setTimeout(() => { setSaved(false); onClose(); }, 600);
+      if (step === 'send') {
+        await sendCode(address);
+        setSentTo(address);
+        setRetryAt(Date.now() + 60000);
+        setOtp('');
+        if (current === visit.current) {
+          setNotice('验证码已发送，请查看收件箱或垃圾邮件。');
+          requestAnimationFrame(() => codeInput.current?.focus());
         }
+        return;
       }
-    } catch (e) {
-      setError(e.message || '操作失败，请重试');
+      const message = step === 'password'
+        ? await signIn(address, password)
+        : await verifyCode(address, otp, inviteCode);
+      setSentTo('');
+      setOtp('');
+      setPassword('');
+      if (current !== visit.current) return;
+      if (message) setNotice(message);
+      else onClose();
+    } catch (err) {
+      if (current !== visit.current) return;
+      if (err?.status === 429 && step === 'send') setRetryAt(Date.now() + 60000);
+      setError(authError(err, step));
     } finally {
-      setLoading(false);
+      if (current === visit.current) setBusy('');
     }
   };
 
-  const doSignOut = () => {
-    onClose(); // 立即关闭，不等待网络
-    signOut();
-  };
-
   return (
-    <div className="auth-overlay" onClick={onClose}>
-      <div className="auth-panel" role="dialog" aria-modal="true" aria-label="登录 / 注册" onClick={(e) => e.stopPropagation()}>
+    <div className="auth-overlay" onClick={onClose} onKeyDown={e => { if (e.key === 'Escape') onClose(); }}>
+      <div className="auth-panel" role="dialog" aria-modal="true" aria-label={user ? '账户' : '登录 / 注册'} onClick={e => e.stopPropagation()}>
         <div className="auth-head">
-          <div className="auth-title">👤 {user ? '账户' : (mode === 'login' ? '登录' : '注册')}</div>
+          <div className="auth-title">{user ? '账户' : '登录 / 注册'}</div>
           <button type="button" className="auth-close" onClick={onClose} aria-label="关闭">✕</button>
         </div>
-
         {user ? (
           <div className="auth-body">
-            <div className="auth-note auth-note-ok">已登录</div>
+            <div className="auth-note auth-note-ok" role="status">{busy ? '正在完成登录…' : notice || '已登录'}</div>
             <div className="auth-email">{user.email}</div>
-            <p className="auth-tip">登录后，你的「我的股票池」会同步到云端，换设备也能同步。你的 API Key 仍只保存在本机。</p>
-            <button type="button" className="auth-signout" onClick={doSignOut}>退出登录</button>
+            <p className="auth-tip">股票池可跨设备同步。你的 API Key 仍只保存在本机。</p>
+            {allowInvite && !busy && <AccountInvite userId={user.id} />}
+            <button type="button" className="auth-signout" onClick={() => { onClose(); signOut(); }}>退出登录</button>
           </div>
         ) : (
-          <div className="auth-body">
-            <div className="auth-note">{membershipEnabled ? '登录后领取 100 研究积分，可体验约 10 次标准研究功能；股票池可跨设备同步。API Key 只留在本机，不上传。' : '登录后，你的「我的股票池」可跨设备同步。API Key 只留在本机，不上传。'}</div>
-
-            <div className="auth-modes" role="tablist" aria-label="登录/注册">
-              <button type="button" role="tab" className={mode === 'login' ? 'active' : ''} onClick={() => switchMode('login')}>登录</button>
-              <button type="button" role="tab" className={mode === 'signup' ? 'active' : ''} onClick={() => switchMode('signup')}>注册</button>
+          <form className="auth-body" onSubmit={submit}>
+            <div className="auth-note">{membershipEnabled ? '新用户可领取 100 研究积分，股票池可跨设备同步。' : '登录后可跨设备同步股票池。你的 API Key 只保存在本机。'}</div>
+            <div className="auth-modes" role="group" aria-label="登录方式">
+              {['otp', 'password'].map(item => (
+                <button key={item} type="button" disabled={!!busy} aria-pressed={mode === item} className={mode === item ? 'active' : ''}
+                  onClick={() => reset(item)}>{item === 'otp' ? '邮箱验证码' : '密码登录'}</button>
+              ))}
             </div>
-
-            <div className="auth-field">
-              <label className="auth-label">邮箱</label>
-              <input
-                type="email"
-                className="auth-input"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                autoComplete="email"
-                autoCapitalize="off"
-                spellCheck="false"
-              />
-            </div>
-
-            <div className="auth-field">
-              <label className="auth-label">密码</label>
-              <div className="auth-keyrow">
-                <input
-                  type={showPw ? 'text' : 'password'}
-                  className="auth-input"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                />
-                <button type="button" className="auth-show" onClick={() => setShowPw((v) => !v)}>{showPw ? '隐藏' : '显示'}</button>
-              </div>
-            </div>
-
-            {mode === 'signup' && (
+            <label className="auth-field">
+              <span className="auth-label">邮箱</span>
+              <input type="email" className="auth-input" value={email} disabled={!!busy} required
+                onChange={e => { setEmail(e.target.value); setOtp(''); setNotice(''); setError(''); }}
+                placeholder="you@example.com" autoComplete="email" autoCapitalize="off" spellCheck="false" />
+            </label>
+            {mode === 'otp' && sent && (
               <div className="auth-field">
-                <label className="auth-label">确认密码</label>
-                <input
-                  type={showPw ? 'text' : 'password'}
-                  className="auth-input"
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                  placeholder="再输一次"
-                  autoComplete="new-password"
-                />
+                <label className="auth-label" htmlFor="email-code">邮箱验证码</label>
+                <div className="auth-keyrow">
+                  <input ref={codeInput} id="email-code" className="auth-input" inputMode="numeric" autoComplete="one-time-code"
+                    placeholder="6 位验证码" disabled={!!busy} value={otp}
+                    onChange={e => { setOtp(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }} />
+                  <button type="button" className="auth-show" disabled={!!busy || remaining > 0} onClick={e => submit(e, true)}>
+                    {remaining ? remaining + ' 秒后重发' : '重新发送'}
+                  </button>
+                </div>
               </div>
             )}
-
-            {mode === 'signup' && membershipEnabled && (
+            {mode === 'password' && (
               <div className="auth-field">
-                <label className="auth-label">邀请码（选填）</label>
-                <input
-                  type="text"
-                  className="auth-input"
-                  value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                  placeholder="填写好友的邀请码"
-                  maxLength={16}
-                  autoCapitalize="characters"
-                  spellCheck="false"
-                />
-                <p className="auth-tip">好友完成首次研究后，邀请人得 30 积分、你得 10 积分。</p>
+                <label className="auth-label" htmlFor="login-password">密码</label>
+                <div className="auth-keyrow">
+                  <input type={showPw ? 'text' : 'password'} id="login-password" className="auth-input" value={password}
+                    onChange={e => setPassword(e.target.value)} placeholder="请输入原账号密码" autoComplete="current-password" />
+                  <button type="button" className="auth-show" onClick={() => setShowPw(v => !v)}>{showPw ? '隐藏' : '显示'}</button>
+                </div>
               </div>
             )}
-
-            {error && <div className="auth-error">⚠ {error}</div>}
-            {notice && <div className="auth-notice">✅ {notice}</div>}
-
-            <button type="button" className="auth-submit" onClick={doSubmit} disabled={loading}>
-              {loading ? '请稍候…' : saved ? '✓ 成功' : (mode === 'login' ? '登录' : '注册')}
+            {allowInvite && mode === 'otp' && (
+              <details className="auth-invite">
+                <summary>{inviteCode ? '已带入邀请码 ' + inviteCode : '我有邀请码（选填）'}</summary>
+                <input type="text" className="auth-input" aria-label="邀请码" value={inviteCode} maxLength={8} disabled={!!busy}
+                  onChange={e => setInviteCode(e.target.value.trim().toUpperCase())} placeholder="好友的 8 位邀请码" spellCheck="false" />
+                <p className="auth-tip">仅新账号验证成功后绑定。清空即可跳过。</p>
+              </details>
+            )}
+            {error && <div className="auth-error" role="alert">{error}</div>}
+            {notice && <div className="auth-notice" role="status">{notice}</div>}
+            <button type="submit" className="auth-submit" disabled={!!busy || (mode === 'otp' && !sent && remaining > 0)}>
+              {busy ? (busy === 'send' ? '发送中…' : '登录中…') : mode === 'password' ? '登录'
+                : sent ? '验证并登录' : remaining ? remaining + ' 秒后获取' : '获取验证码'}
             </button>
-            <p className="auth-small">{membershipEnabled ? '注册即送 100 研究积分；你的股票池数据仅本人可见。' : '免费，用邮箱即可注册。你的股票池数据仅本人可见。'}</p>
-          </div>
+            <p className="auth-small">{mode === 'otp' ? '未注册的邮箱验证成功后会自动创建账号。' : '已有密码的用户可继续使用原密码登录。'}</p>
+          </form>
         )}
       </div>
     </div>

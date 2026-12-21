@@ -175,7 +175,11 @@ try {
   for (const [symbol, count] of [['600519', 1], ['600519', 1], ['600328', 2], ['600000', 2]]) {
     await field.fill(symbol);
     await tools.locator('.fnd-main .mg-link-row .mg-btn').click();
-    await tools.waitForSelector(symbol === '600000' ? '.ai-settings-panel' : '.mg-result');
+    if (symbol === '600000') {
+      await tools.waitForSelector('.trial-sheet[open]');
+      await tools.locator('.trial-key').click();
+      await tools.waitForSelector('.ai-settings-panel');
+    } else await tools.waitForSelector('.mg-result');
     assert.equal(await tools.evaluate(() => Number(localStorage.thinktank_free_quota)), count);
     assert.equal(requests, count);
   }
