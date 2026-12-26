@@ -9,7 +9,6 @@ import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import ModuleHero from './ModuleHero';
 import Dice3D from './Dice3D';
 import FinancialDiagnosisChecklist from './FinancialDiagnosisChecklist';
-import RewardButton from './RewardButton';
 import { readJsonCache, researchCacheTtlMs, writeJsonCache } from '../lib/browserCache.mjs';
 import { useComplianceMode } from './ComplianceModeProvider';
 
@@ -315,7 +314,6 @@ export default function MungerFinance() {
             dataCard={result.dataCard}
             onAsk={openDrawer}
           />
-          <RewardButton />
         </>
       )}
 

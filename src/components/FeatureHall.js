@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CircleMinus, CirclePlus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { MAX_SHORTCUTS, searchCatalog, shortcutsFor } from '../lib/mobileCatalog.mjs';
-import SponsorWidget from './SponsorWidget';
 import ContactEntry from './ContactEntry';
 import NavIcon from './Icons';
 import MobileMarkets from './MobileMarkets';
@@ -113,7 +112,7 @@ export default function FeatureHall({ items, onSwitch, home, openFish, onMarketI
       ) : (
         <>
           <Directory items={more} onSelect={select} />
-          <div className="phone-support"><SponsorWidget variant="sidebar" /><ContactEntry /></div>
+          <div className="phone-support"><ContactEntry /></div>
         </>
       )}
       <dialog className="phone-sheet catalog-editor" aria-label="编辑常用功能" ref={editor}

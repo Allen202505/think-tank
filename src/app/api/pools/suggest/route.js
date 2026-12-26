@@ -1,3 +1,4 @@
+import { withMembershipRoute } from '../../../../lib/membershipServer';
 // src/app/api/pools/suggest —— 输入大师关键词，检索其公开可查证的 A 股选股池
 // POST { query: '巴菲特' } → { ok, result: { name, source, stocks: [{code,name,reason}] } }
 // 原则：只返回有公开依据的真实持仓/推荐；搜不到就返回空列表，绝不按风格推断编造。
@@ -58,7 +59,7 @@ function matchPreset(query) {
   }) || null;
 }
 
-export async function POST(request) {
+async function handlePost(request) {
   if (isComplianceModeEnabled()) return complianceBlockedResponse('大师选股池检索');
   try {
   const _rl = rateLimit('pools-suggest:' + getClientIp(request), { limit: 30, windowMs: 60000 });
@@ -124,3 +125,5 @@ export async function POST(request) {
     return Response.json({ error: e.message || '服务器内部错误' }, { status: 500 });
   }
 }
+
+export const POST = withMembershipRoute(handlePost, () => ({ feature: 'pool_suggest' }));

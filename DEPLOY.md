@@ -24,6 +24,8 @@
 
 ### 邮箱验证码和账号邀请
 
+Docker Compose 默认设置 `MEMBERSHIP_PREVIEW=1`。关闭正式会员时仍可展示会员方案并快速注册登录，不进行扣次切换、订单操作或收款。设置为 0 可在关闭正式会员时隐藏入口。正式会员开关优先，正式启用前须先完成会员迁移和管理员、收款配置。
+
 生产环境使用 Resend 东京区，发信人是 `大师吵股 <noreply@mail.yieldglide.com>`。Cloudflare 管理 DKIM TXT 及 send.mail、rsend.mail 两条 CNAME，按 Resend 该域名页面的实际值配置。Supabase Site URL 设为 `https://yieldglide.com`。自定义 SMTP 使用 `smtp.resend.com`、端口 465、用户名 resend 和限定此子域名的发送密钥。当前每小时上限 30 封。凭据只写入 Supabase SMTP 密码框。若 Auth 日志出现 535，核对密钥与域名，并通过实际收信确认。
 
 1. 复用 Supabase Auth。确认项目启用 Email、允许注册、开启 Confirm email，关闭隐式确认。先配置验证过发件域名的自定义 SMTP。默认发信只适合项目团队测试。
@@ -75,13 +77,13 @@ MEMBERSHIP_STORE=local
 ```
 
 - 本地测试数据写入 `.data/membership-store.json`（已加入 `.gitignore`）。
-- 会员中心点击「使用测试账号」登录，购买时显示二维码和「模拟支付成功（测试模式）」按钮，不会发起真实扣款。
-- 测试账号可输入 `tester-a` / `tester-b` 切换，用来验证邀请奖励、积分余额、会员开通和流水。
+- 在两个独立浏览器会话进入「会员中心 → 开通 / 续费 → 注册或登录后开通」。普通测试账号演练付款页切换与添加微信，测试账号 `admin` 在「发码管理」签发。只演练，不要转账。模拟支付接口保留供接口回归。
+- 测试账号可输入 `tester-a` / `tester-b` 切换，用来验证账号隔离、研究次数、会员开通和订单记录。
 - 合规会员测试临时启动示例（仅用于测试，不要写入线上默认配置）：`COMPLIANCE_MODE=1 MEMBERSHIP_ENABLED=1 MEMBERSHIP_TEST_MODE=1 MEMBERSHIP_STORE=local npx next start -p 3211`。
 
 **生产环境**
 
-1. 在 Supabase SQL Editor 执行 `supabase/membership.sql`（创建账户、订单、积分流水、邀请表和原子 RPC）。
+1. 在 Supabase SQL Editor 执行 `supabase/membership.sql`。即使已有账号邀请表也需执行完整脚本，增加订单表、体验记录、事务函数和权限。脚本包含注册触发器，应先在测试库验证并备份。
 2. 在 `/opt/think-tank/.env.production` 设置：
 
 ```bash
@@ -94,6 +96,15 @@ NEXT_PUBLIC_SITE_URL=https://yieldglide.com
 # Supabase service_role（已有）
 SUPABASE_SERVICE_ROLE_KEY=...
 ```
+
+**微信联系与人工发码**
+
+1. 先完成上面的整份 SQL 迁移。到 Supabase Authentication → Users 找到你已验证的账号，复制用户 UUID。在服务端环境设置 `MEMBERSHIP_ADMIN_IDS` 为这个 UUID，多个用英文逗号分隔。不可填邮箱、微信号或测试名。重启服务生效。有效名单会启用人工发码并停止新的在线下单，清空名单将暂停发码及兑换，切换时先清点未兑换码。生产禁用测试模式。
+2. 核对 `public/my-qr.jpg` 或构建时的 `NEXT_PUBLIC_QR_CODE_URL` 是运营者的微信好友二维码。在服务端设置 `MEMBERSHIP_WECHAT_QR` 与/或 `MEMBERSHIP_ALIPAY_QR` 为已核实适用的收款码图片路径或 HTTPS 地址，重启生效。未配置收款码时仍可联系或兑换。测试模式默认展示项目旧收款图片并遮挡，请勿付款。生产没有默认收款图片。人工模式无需配置下方商户回调。上线前核实服务资质、实际收款渠道与售后安排。系统不能验证微信收款，切勿凭截图发码。
+3. 管理员登录后打开「会员中心 → 发码管理」，对照微信收到的付款截图，在实际账单核对金额、时间、流水号，确认到账 98 元并登记是否已发过码，再点击「确认收款并生成兑换码」。完整码仅显示一次，复制后通过微信私发。保存发码时间与尾号，误发或丢失时按兑换码末四位查询，结合时间确认对应记录，作废后再补发。新码归首个兑换账号，旧码仍归原账号。已兑换订单不能通过作废撤销，不会自动退款。
+4. 先用隔离测试环境验证普通账号无法管理、跨账号并发只有一个成功、重复兑换不增加时长、正常开通可查看订单。生产不得使用演示账号。人工核账另存真实收款凭证，系统记录的确认时间和内部编号不代表支付机构交易流水。
+
+**可选在线支付（未启用人工模式时）**
 
 3. 配置微信支付 v3 Native：
 
@@ -120,26 +131,19 @@ ALIPAY_GATEWAY=https://openapi.alipay.com/gateway.do
 支付宝开放平台异步通知地址填写：`https://yieldglide.com/api/membership/pay/alipay/notify`。
 
 5. 上线后验证：
-   - `GET /api/membership/status`：未登录返回套餐配置；登录后返回余额/会员/流水。
+   - `GET /api/membership/status`：未登录返回套餐、providers 与 trialRemaining。未开户渠道不应出现。登录后核对余额、订单和到期日。
    - `POST /api/membership/orders`：生成微信/支付宝二维码；`GET /api/membership/orders/[id]` 轮询订单状态。
    - 支付回调验签、金额校验和幂等开通：年度会员订单状态 `paid`，账户积分 +1,200，会员期顺延 365 天，流水记录 `kind='order'`。当前不单独售卖积分，也不提供积分加油包。
-   - 会员中心四个 Tab（会员与积分、购买/续费、邀请好友、积分明细）可正常打开；移动端入口为顶部「★ 会员」按钮。
+   - 会员中心「会员权益」「开通 / 续费」和登录后的「我的订单」可正常打开；移动端入口为顶部「★ 会员」按钮。
    - 真实支付回调必须在公网 HTTPS 下测试；测试环境没有商户凭证时只能使用 `MEMBERSHIP_TEST_MODE=1` 的模拟支付。
 
 > 注意：`MEMBERSHIP_TEST_MODE=1` 时 `/api/membership/orders/[id]/mock-pay` 才可用，生产环境必须设为 `0`。支付、退款、发票、税务和“真实人物姓名/头像 + AI 模拟”的合规边界仍建议由律师和财务确认。
 
-### 纯赞助
+### 付款前检查
 
-赞助入口显示在所有页面左下角：桌面端放在左侧栏底部、问题反馈入口上方；移动端位于左下角导航上方。说明用途为服务器、域名、数据接口和日常运营维护；各分析结果底部提供复用同一弹窗的「打赏支持」入口，且只在结果输出完成后展示。无需登录，纯自愿，不换会员、积分、专属内容或投资回报。当前版本直接使用站长提供的个人经营收款码：
-
-- 微信收款码：`public/sponsor-wechat.jpg`
-- 支付宝收款码：`public/sponsor-alipay.jpg`
-- 点击「赞助维护」后可在弹窗内切换微信/支付宝，显示对应收款码；用户在付款页手动输入金额（页面给出 10 / 30 / 50 / 100 元参考），站长自行在收款平台核对到账。
-- 个人静态收款码没有订单回调与自动核销，因此页面不显示“已支付/已到账”，也不会产生会员、积分或积分流水。
-- 替换收款码图片后重新构建/部署即可生效；静态模式不需要配置微信/支付宝商户密钥，也不需要执行 `supabase/sponsor.sql`。
-- 弹窗文案说明赞助将用于网站服务器、域名、数据接口和日常运营维护、帮助覆盖持续运行成本，并向使用、反馈和建议我们的用户致谢；同时明确“不提供会员、积分、专属内容或投资回报”。
-
-> 个人收款码的使用需遵守微信支付/支付宝平台规则，并确认退款、发票、税务和用户沟通口径。
+- 本地模板使用 `MEMBERSHIP_STORE=local`，真实付款必须改为 Supabase。模拟支付强制使用本地存储，严禁在公网开启。个人赞助码已从页面移除，不用于确认订单。
+- 只有与实际业务及经营场景匹配且已获批的支付产品才可配置。现有微信 Native 适合电脑端扫码，支付宝实现为当面付预下单。手机同机支付和支付宝网站收银台需另行适配。
+- 先核验收费功能边界、使用协议、退款流程、商户资质、支付回调和对账，再打开生产入口。未配置渠道时无法创建真实订单。核对 `membership_orders.status`、`paid_at`、`provider_trade_no` 和 `membership_accounts.membership_expires_at`，重复通知不得重复延长。
 
 ### 功能白名单（选股池价位 / 缠中说禅 / 大师实盘联赛）
 
@@ -160,13 +164,11 @@ ALIPAY_GATEWAY=https://openapi.alipay.com/gateway.do
 4. 未登录、非白名单用户看不到入口，也不能通过深链打开；受限 API 返回 `403 FEATURE_NOT_AVAILABLE`。合规模式下这两个功能仍按合规策略对所有账号隐藏/拦截。
 5. 大师联赛内部任务使用 `x-master-league-internal` 头访问数据，生产值为 `CRON_SECRET`，浏览器用户不会持有该凭据。白名单邮箱和价位数据不会进入前端 bundle。
 
-**预留动态支付接口（当前前端未调用）**
-
-代码中仍保留 `POST /api/sponsor/orders`、`GET /api/sponsor/orders/[id]`、`POST /api/sponsor/orders/[id]/mock-pay`、`POST /api/sponsor/pay/wechat/notify`、`POST /api/sponsor/pay/alipay/notify` 与 `supabase/sponsor.sql`，供未来申请微信支付/支付宝商户号后启用动态金额二维码和自动到账确认。届时应执行 `supabase/sponsor.sql`、配置商户参数和 `MEMBERSHIP_NOTIFY_BASE_URL`，并把前端切回订单接口。
+历史赞助接口与会员订单隔离，当前页面不调用。
 
 ### 微信联系入口
 
-桌面端左侧栏底部（原会员中心入口位置，位于赞助本站下方）显示「问题反馈 / 扫码反馈问题或建议」，点击后以 Portal 弹层展示个人微信二维码。
+桌面端左侧栏底部显示「问题反馈 / 扫码反馈问题或建议」，点击后以 Portal 弹层展示个人微信二维码。
 
 - 默认图片：`public/my-qr.jpg`；替换图片后需重新构建或在部署环境设置 `NEXT_PUBLIC_QR_CODE_URL` 覆盖。
 - 弹层支持关闭按钮、点击空白处、`Esc` 关闭和「新窗口打开」；在移动端侧栏隐藏时不显示。

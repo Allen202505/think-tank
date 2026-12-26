@@ -32,7 +32,7 @@ alter table public.membership_referrals enable row level security;
 grant select,insert,update on public.membership_accounts, public.membership_referrals to service_role;
 grant select,insert on public.membership_point_ledger to service_role;
 grant usage on sequence public.membership_point_ledger_id_seq to service_role;
-create function public.membership_ensure_account(p_user_id uuid, p_email text default '', p_welcome_points integer default 100, p_invite_code text default null)
+create function public.membership_ensure_account(p_user_id uuid, p_email text default '', p_welcome_points integer default 0, p_invite_code text default null)
 returns jsonb language plpgsql security invoker set search_path = '' as $$
 declare
   acc public.membership_accounts%rowtype;
@@ -43,11 +43,13 @@ begin
     select * into acc from public.membership_accounts where user_id=p_user_id;
     if found then return to_jsonb(acc); end if;
     insert into public.membership_accounts(user_id,email,points_balance,welcome_granted,invite_code)
-    values(p_user_id,p_email,points,true,coalesce(code,upper(left(gen_random_uuid()::text,8))))
+    values(p_user_id,p_email,points,points>0,coalesce(code,upper(left(gen_random_uuid()::text,8))))
     on conflict do nothing returning * into acc;
     if found then
-      insert into public.membership_point_ledger(user_id,delta,balance_after,kind,ref_id,note)
+      if points > 0 then
+        insert into public.membership_point_ledger(user_id,delta,balance_after,kind,ref_id,note)
       values(p_user_id,points,points,'welcome','welcome:'||p_user_id::text,'新用户注册赠送');
+      end if;
       return to_jsonb(acc);
     end if;
     code := null;

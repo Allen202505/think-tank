@@ -58,7 +58,7 @@ export default function AiSettingsModal({ open, onClose }) {
 
         <p className="ai-settings-note">
           {membershipEnabled
-            ? <>年度会员使用自己的 API Key 时，平台研究功能不扣积分；非会员使用自己的 Key 仍按积分计费。你的 Key 只保存在本机浏览器，仅用于本次请求调用，不会上传保存。</>
+            ? <>年度会员使用自己的 API Key 时不扣次数。非会员仍消耗免费体验次数。你的 Key 只保存在本机浏览器，仅用于本次请求调用，不会上传保存。</>
             : <>{freeLeft > 0
               ? <>免费体验剩余 <strong>{freeLeft}</strong> 次；用完后请配置你自己的 API Key 继续使用。</>
               : <>免费体验已用完。请配置你自己的 API Key 继续使用。</>}

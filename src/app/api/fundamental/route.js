@@ -599,11 +599,11 @@ function resolveFundamentalCharge(body) {
   if (body?.mode === 'followup') {
     const q = String(body.question || '').trim();
     if (!q) return { skip: true };
-    if (detectDirectAdviceRequest(q).blocked) return { skip: true };
+    if (isComplianceModeEnabled() && detectDirectAdviceRequest(q).blocked) return { skip: true };
     return { feature: 'fundamental_followup', chargeKey: body.chargeKey };
   }
   if (!String(body?.symbol || '').trim()) return { skip: true };
-  if (body?.note && detectDirectAdviceRequest(body.note).blocked) return { skip: true };
+  if (isComplianceModeEnabled() && body?.note && detectDirectAdviceRequest(body.note).blocked) return { skip: true };
   return { feature: 'fundamental', chargeKey: body.chargeKey };
 }
 

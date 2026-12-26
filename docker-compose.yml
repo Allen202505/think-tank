@@ -16,5 +16,7 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:3000:3000"
+    environment:
+      MEMBERSHIP_PREVIEW: ${MEMBERSHIP_PREVIEW:-1}
     env_file:
       - .env.production

@@ -8,7 +8,7 @@
 
 ## H5 工作台
 
-桌面端（>900px）维持独立的左侧导航、功能箱和默认讨论工作区。赞助与反馈在桌面左栏底部，手机在功能首页底部。
+桌面端（>900px）维持独立的左侧导航、功能箱和默认讨论工作区。会员和反馈在桌面左栏底部。手机首页顶栏显示会员，底部保留反馈。
 
 宽度不超过 900px 时，首页与大师 PK 并列为固定频道。首页可直接发起或继续讨论、查看上证脱水与鱼池速览、编辑四个常用位、搜索或按用途找工具。桌面功能箱内的工具可从手机首页直达。模块顶栏左侧返回首页，点标题回顶。大师 PK 内有选人、示例问题和历史记录，讨论支持整页阅读和文末追问。Aa 提供字号、主题、本页目录、AI 设置和账号入口。移动端新闻和选股池支持列表与详情切换。基础面历史默认收起，基础面与供应链的输入区优先于团队或方法介绍。微信原生小程序保持独立。
 
@@ -21,7 +21,7 @@
 - **语言**: React 18
 - **部署**: 腾讯云 Lighthouse（中国香港，Docker + 服务器自动拉取）
 - **小程序**: 微信原生小程序「大师吵股」+ 自有 Next.js 服务器直连（2026-11-24 扩展六种研究工具，AppID 复用 FITRY 主体）
-- **AI**: DeepSeek（.env.local 存 key，不入库）；完整版（会员关闭）保留每位访客 2 次免费体验 + BYOK；合规会员模式改为登录赠送 100 积分 + 服务端按功能扣点；「跟踪大师动态」使用 DeepSeek Search / Fetch + JSON mode
+- **AI**: DeepSeek（.env.local 存 key，不入库）；完整版（会员关闭）保留每位访客 2 次免费体验 + BYOK；会员模式提供 10 次免登录体验和年度会员；「跟踪大师动态」使用 DeepSeek Search / Fetch + JSON mode
 - **行情数据源**: 东财 → 腾讯证券 → 新浪（A 股实时行情与日 K 多级兜底）
 
 ## 能力模块（左侧纵向 Tab）
@@ -138,47 +138,27 @@
 - 备用接口：`/api/compliance/roundtable`、`/api/compliance/news-research`、`/api/compliance/fundamental`、`/api/compliance/supply-chain` 仍保留，但当前主页面不再使用它们；`/api/compliance/status` 可用于查看开关状态。历史 `/share/<id>` 在合规模式暂不展示。
 - 微信小程序保持独立投教边界，不随 Web 开关自动切换。
 
-### 会员、积分与支付（2026-12-19）
+### 会员和订单（2026-12-25）
 
-- 方案：积分作为站内研究额度的计量单位，不单独售卖；新用户 100 积分（约 10 次标准体验）；年度会员 98 元/年含 1,200 研究积分（约 100 积分/月，续费顺延 365 天）；邀请人 30 积分 + 好友 10 积分（好友完成首次研究后到账）。
-- 积分定价：大师PK 8（一轮共享 chargeKey 只扣一次）、大师PK 追问 4、举手提问 2；早餐快速 10 / 深度 25 / 追问 3；基础面研究 10 / 追问 2；供应链 8；行业周期 6；芒格财报 12（长文本 20）/ 追问 3；纳瓦尔问答 3（每日首次免费）；自选股智能导入 3；指数脱水、自选股行情、每日知识点免费。
-- 会员权益：全部研究模块、1,200 研究积分、会员使用自己的 API Key 时研究不扣平台积分（非会员 BYOK 仍扣积分，防止绕过）、会员标识与有效期管理；年度续费从当前到期日顺延 365 天。
-- 前端：`MembershipProvider` + `MembershipModal` + `MembershipEntry`；桌面左侧底部与移动端顶部均有「★ 会员/积分」入口；弹窗四栏为「会员权益 / 开通续费 / 邀请好友 / 积分明细」。弹窗打开时锁定 html/body 滚动（滚动只在弹窗面板内），默认展示一张年度会员卡 + 四条权益 + 折叠的功能积分表；未登录不显示登录框，点击「登录并下单」后才出现登录/测试账号引导，登录后自动继续下单；余额不足 402 自动打开开通页。
-- 后端：`src/lib/membershipPlans.mjs`（价格与积分唯一配置源）、`membershipStore.js`（测试模式本地 JSON `.data/membership-store.json`，生产 Supabase service_role）、`membershipServer.js`（身份识别、扣点/退款、邀请、订单与回调编排）、`paymentProviders.js`（微信支付 v3 Native 签名/下单/验签/AES-GCM 解密；支付宝当面付预下单/RSA2 验签）。
-- 计费包装：`withMembershipRoute` 包裹 `/api/chat`、`/api/breakfast`、`/api/fundamental`、`/api/stock-choke`、`/api/industry-cycle`、`/api/munger`、`/api/naval/ask`、`/api/pools/extract`；请求前校验登录/扣点，失败 4xx/5xx 自动退款，同一 `chargeKey` 幂等，成功响应追加 `points` 余额/扣费信息。旧 `/api/compliance/*` 研究接口在会员启用时返回 410，防止绕过积分。
-- 支付接口：`GET /api/membership/status`、`POST /api/membership/orders`、`GET /api/membership/orders/[id]`、`POST /api/membership/orders/[id]/mock-pay`（仅测试模式）、`POST /api/membership/pay/wechat/notify`、`POST /api/membership/pay/alipay/notify`、`GET|POST /api/membership/invite`。
-- 数据库：`supabase/membership.sql` 创建 `membership_accounts`、`membership_orders`、`membership_point_ledger`、`membership_referrals`、RLS 与原子 RPC（ensure_account / consume_points / refund_points / complete_order / complete_referral）及新用户自动开户触发器。
-- 测试模式：`MEMBERSHIP_TEST_MODE=1` + `MEMBERSHIP_STORE=local`，点击下单后可在引导框中输入测试账号（如 `tester-a`），微信/支付宝按钮展示模拟二维码，点击「模拟支付成功」完成开通；不会真实扣款。生产需 `MEMBERSHIP_TEST_MODE=0`、`MEMBERSHIP_STORE=supabase`、配置微信/支付宝商户参数和 HTTPS 回调地址。未登录用户保留 2 次免费 AI 体验 + BYOK，不强制登录；登录用户才走积分扣减。
-- 合规边界：会员/积分仅作为研究工具额度与效率权益，不称“荐股会员/投资顾问”；正式收费前的用户协议、退款、发票/税务和真实人物模拟仍需律师/财务确认。
+2026-12-26 增加会员中心顶部「注册 / 登录」。Compose 默认启用方案预览，正式会员未开启时保留现有免费规则，登录后显示账号，隐藏购买与订单。
 
-### 纯赞助（2026-12-19；2026-12-20 切为个人收款码静态模式）
+本地开启会员预览，移除所有赞助与打赏入口。每浏览器 10 次免费研究，注册不追加，买会员才要求账号。年度 98 元，暂按 120 次/365 天，手动续费，会员自带 Key 免扣。旧版 2 次与 H5 额外邀请仅在会员关闭时生效。
 
-- 定位：面向网站服务器、域名、数据接口和日常运营维护的纯自愿赞助，**不是会员/积分购买，不提供会员、积分、专属内容或投资回报**。
-- 入口：桌面端 `SponsorWidget variant="sidebar"` 位于左侧栏底部、问题反馈入口上方；H5 入口位于功能首页底部，旧桌面悬浮按钮隐藏。
-- 当前交互：点击左下角入口或各结果底部「♥ 打赏支持」打开同一个弹窗，展示网站运营维护说明、对用户支持的感谢和“不提供会员/积分/专属内容/投资回报”声明；可切换微信支付/支付宝，直接显示站长提供的个人经营收款码；参考金额 10 / 30 / 50 / 100 元，用户扫码后在付款页手动输入金额，页面不提供自动到账状态。打赏条仅在结果输出/逐字打字完成后显示。
-- 收款码资源：微信 `public/sponsor-wechat.jpg`、支付宝 `public/sponsor-alipay.jpg`；图片由用户提供并裁成二维码主体，替换文件即可更新。
-- 说明文案：赞助用于服务器、域名、数据接口和日常运营维护，帮助覆盖持续运行成本，把内容与工具体验做得更好；感谢每一位使用、反馈和建议我们的用户。
-- 数据边界：静态收款码模式不调用后端订单接口，不产生会员、积分或积分流水；赞助订单表与动态支付接口仅作为未来申请商户号后的预留能力保留。
-- 预留动态接口：`/api/sponsor/orders`、`/api/sponsor/orders/[id]`、`/api/sponsor/orders/[id]/mock-pay`、`/api/sponsor/pay/wechat/notify`、`/api/sponsor/pay/alipay/notify` 与 `supabase/sponsor.sql` 暂未接入当前前端。
-- 新用户免费口径（未变）：未登录保留 2 次免费 AI 功能体验；登录/测试账号新用户获 100 研究积分，约等于 10 次标准功能体验（不同功能按 3–25 分扣减，深度/长文本次数更少）。
-- 合规与经营提示：赞助文案不出现荐股、收益承诺或会员/积分对价；个人收款码需遵守微信支付/支付宝平台规则，退款、发票、税务和用户协议需上线前确认。
+桌面左栏与 H5 顶部会员中心可查看权益、开通续费和登录后的订单。人工开通时登录后先扫码付款，保存截图并加微信发送。管理员核实到账后直接发码，支持按尾号查找和作废未兑换码。新码首次兑换时绑定登录用户。正式启用依赖业务资质、Supabase 迁移和服务端管理员名单。仅在线支付需要商户回调。现阶段仅验证本地与模拟支付。真实环境未变更。详见 PRD 第 24 节与 QA 第 46、47 节。
 
 ### 微信联系入口与后端合规开关（2026-12-20）
 
-- 桌面侧栏底部原「会员中心」位置改为「问题反馈」（位于赞助本站下方）：微信图标 + 「问题反馈 / 扫码反馈问题或建议」两行文案（副文案 9.5px 防截断），点击后通过 Portal 打开个人微信二维码弹层（默认 `public/my-qr.jpg`，可用 `NEXT_PUBLIC_QR_CODE_URL` 覆盖），支持关闭按钮、点击空白处、`Esc` 和「新窗口打开」。
+- 桌面侧栏底部保留「问题反馈」：微信图标 + 「问题反馈 / 扫码反馈问题或建议」两行文案（副文案 9.5px 防截断），点击后通过 Portal 打开个人微信二维码弹层（默认 `public/my-qr.jpg`，可用 `NEXT_PUBLIC_QR_CODE_URL` 覆盖），支持关闭按钮、点击空白处、`Esc` 和「新窗口打开」。
 - 该弹层使用 `createPortal` 挂到 `document.body`，避免被侧栏 sticky/overflow 堆叠上下文遮挡；H5 通过功能首页底部打开相同的反馈弹层。
 - 合规开关沿用既有服务端 `COMPLIANCE_MODE`：`0` 完整版（线上默认维持原状）、`1` 合规预览版；前端无切换入口，只由 `.env.production` 或后端环境变量控制，改后重启/重建容器即可生效。
 - 合规总开关补充单测：未设置或 `0/off` 为完整版，`1/on` 为合规版；同一构建可直接以不同环境变量启动两种模式。
-- 赞助二维码说明：当前前端使用站长提供的个人经营收款码静态图（微信/支付宝），用户手动输入金额，不自动确认到账；微信 Native / 支付宝当面付动态订单接口保留为未来商户模式预留，当前不调用。
 
-### 体验优化：骰子加载、选股池白名单与结果打赏（2026-12-20）
+### 体验优化：骰子加载、选股池白名单（2026-12-20）
 
 - 功能箱切换 Tab 的 Next 动态模块 loading 占位由纯文字改为 `Dice3D` 摇骰子；MungerFinance、缠中说禅、纳瓦尔、供应链、行业周期等模块分析 loading 也统一使用 Dice3D，避免出现「更新模块 / 正在加载模块」文字动效不统一。
 - 选股池白名单：`masterPools.js` 不再包含四档价位，`masterPoolLevels.server.mjs` 仅服务端读取；`/api/pools` 根据 Supabase 登录态邮箱与 `featureAccessPolicy` 判定，仅向白名单用户返回 `result.levels`（入场、重仓、第一次止盈、第二次止盈），非白名单/未登录响应不含该字段。
 - 白名单配置：后端默认 `zhh0551@gmail.com`；支持 `FEATURE_WHITELIST_POOL_LEVELS` 服务端环境变量和 Supabase `feature_access_whitelist` 表（`supabase/feature_access.sql`）。前端无配置界面，白名单与价位数据不进入客户端 bundle。
 - 选股池前端：`StockPools` 请求 `/api/pools` 时携带 `poolId` 与 Supabase Bearer；仅在接口返回 `levels` 时展示四档价位列/详情；寒武纪鱼池不走本地行情缓存，登录/退出时重新拉取，避免价位跨账号泄露。
-- 打赏：新增 `SponsorProvider` 上下文、`RewardButton` 组件，结果底部统一**居中**展示：上方「♥ 打赏支持」按钮，下方「如果这个结果对你有帮助」提示文案；复用同一个 `SponsorModal`（`mode='reward'` 时标题为「打赏支持本站」）。覆盖大师PK、早餐、基础面、芒格财报、缠中说禅、纳瓦尔、供应链、行业周期、选股池结果、指数脱水、策略提取等结果区域。
-- 赞助入口：桌面端已从右侧浮窗改为左侧栏底部卡片，位于问题反馈入口上方；H5 入口位于功能首页底部。
 
 ### 缠中说禅与大师实盘联赛白名单（2026-12-20）
 

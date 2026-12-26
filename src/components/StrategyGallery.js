@@ -1,5 +1,7 @@
 'use client';
 
+import { membershipFetch } from '../lib/membershipClient';
+
 import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
@@ -22,7 +24,6 @@ import { STRATEGY_CATEGORIES, STRATEGY_DATA_META, STRATEGY_GALLERY } from '../da
 import { STRATEGY_DETAILS } from '../data/strategyDetails';
 import { consumeFree, ensureAiReady, getAiConfig } from '../lib/aiGate';
 import { readApiResponse } from '../lib/apiResponse.mjs';
-import RewardButton from './RewardButton';
 import styles from './StrategyGallery.module.css';
 
 const USER_STRATEGY_KEY = 'thinktank_strategy_gallery_user_v1';
@@ -229,7 +230,7 @@ function AddStrategyDrawer({ onClose, onSaved }) {
     setError('');
     setNotice('');
     try {
-      const response = await fetch('/api/strategy-extract', {
+      const response = await membershipFetch('/api/strategy-extract', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ url: cleanUrl, content: pastedText.trim(), aiConfig: getAiConfig() }),
@@ -350,7 +351,6 @@ function AddStrategyDrawer({ onClose, onSaved }) {
               <button type="button" className={styles.saveButton} onClick={save}>
                 <Plus size={16} /> 加入我的策略
               </button>
-              <RewardButton />
             </section>
           ) : null}
           <p className={styles.localNote}>用户添加的策略仅保存在当前浏览器，不会发布到公共榜单。</p>

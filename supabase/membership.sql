@@ -2,6 +2,7 @@
 -- 在 Supabase SQL Editor 中执行一次。执行后把生产环境 MEMBERSHIP_STORE 设为 supabase（或留空，默认 supabase），
 -- 并确保 SUPABASE_SERVICE_ROLE_KEY 已配置。测试环境可用 MEMBERSHIP_TEST_MODE=1 走本地 JSON 存储。
 
+begin;
 create extension if not exists "pgcrypto";
 
 create table if not exists public.membership_accounts (
@@ -87,11 +88,11 @@ drop policy if exists "membership_referrals_select_own" on public.membership_ref
 create policy "membership_referrals_select_own" on public.membership_referrals
   for select using (auth.uid() = inviter_user_id or auth.uid() = invitee_user_id);
 
--- ── 初始化账户：新用户首次触达即送 100 积分 ──
+-- ── 初始化账户：免费体验按浏览器计，注册不重复赠送 ──
 create or replace function public.membership_ensure_account(
   p_user_id uuid,
   p_email text default '',
-  p_welcome_points integer default 100,
+  p_welcome_points integer default 0,
   p_invite_code text default null
 ) returns jsonb
 language plpgsql
@@ -118,7 +119,7 @@ begin
       insert into public.membership_accounts (
         user_id, email, plan, points_balance, welcome_granted, invite_code, created_at, updated_at
       ) values (
-        p_user_id, coalesce(p_email, ''), 'free', greatest(coalesce(p_welcome_points, 0), 0), true, v_code, now(), now()
+        p_user_id, coalesce(p_email, ''), 'free', greatest(coalesce(p_welcome_points, 0), 0), p_welcome_points > 0, v_code, now(), now()
       ) on conflict (user_id) do nothing
       returning * into v_account;
       if v_account.user_id is not null then
@@ -138,7 +139,7 @@ begin
     raise exception 'membership_ensure_account_failed';
   end if;
 
-  if v_created then
+  if v_created and p_welcome_points > 0 then
     insert into public.membership_point_ledger (
       user_id, delta, balance_after, kind, ref_id, note, created_at
     ) values (
@@ -151,6 +152,7 @@ begin
 end;
 $$;
 
+revoke execute on function public.membership_ensure_account(uuid, text, integer, text) from public, anon, authenticated;
 grant execute on function public.membership_ensure_account(uuid, text, integer, text) to service_role;
 
 -- 新注册用户自动创建账户
@@ -161,7 +163,7 @@ set search_path = public
 as $$
 begin
   begin
-    perform public.membership_ensure_account(new.id, coalesce(new.email, ''), 100, null);
+    perform public.membership_ensure_account(new.id, coalesce(new.email, ''), 0, null);
   exception when others then
     -- 不让会员初始化问题阻断 auth 注册
     raise warning 'membership_handle_new_user failed: %', sqlerrm;
@@ -200,6 +202,9 @@ begin
     return jsonb_build_object('status', 'account_missing');
   end if;
 
+  if v_account.plan <> 'annual' or v_account.membership_expires_at is null or v_account.membership_expires_at <= now() then
+    return jsonb_build_object('status', 'inactive');
+  end if;
   if p_byok and v_account.plan = 'annual' and v_account.membership_expires_at is not null and v_account.membership_expires_at > now() then
     return jsonb_build_object('status', 'free_byok', 'balance', v_account.points_balance, 'account', to_jsonb(v_account));
   end if;
@@ -246,6 +251,7 @@ begin
 end;
 $$;
 
+revoke execute on function public.membership_consume_points(uuid, text, integer, text, text, boolean, boolean, text) from public, anon, authenticated;
 grant execute on function public.membership_consume_points(uuid, text, integer, text, text, boolean, boolean, text) to service_role;
 
 -- ── 退款（幂等）──
@@ -291,6 +297,7 @@ begin
 end;
 $$;
 
+revoke execute on function public.membership_refund_points(uuid, text, integer, text, text) from public, anon, authenticated;
 grant execute on function public.membership_refund_points(uuid, text, integer, text, text) to service_role;
 
 -- ── 订单支付完成：幂等、原子开通/续费、赠送积分 ──
@@ -317,6 +324,9 @@ begin
   if not found then
     return jsonb_build_object('status', 'invalid', 'message', '会员账户不存在');
   end if;
+  if p_provider is distinct from v_order.provider or nullif(p_provider_trade_no,'') is null then
+    return jsonb_build_object('status', 'invalid', 'message', '支付渠道或流水号无效');
+  end if;
   if v_order.status = 'paid' then
     return jsonb_build_object('status', 'already_paid', 'order', to_jsonb(v_order), 'account', to_jsonb(v_account));
   end if;
@@ -325,6 +335,9 @@ begin
   end if;
 
   if v_order.plan_id = 'annual' then
+    if v_account.plan <> 'annual' or coalesce(v_account.membership_expires_at, now()) <= now() then
+      v_account.points_balance := 0;
+    end if;
     v_days := 365;
     v_base := greatest(coalesce(v_account.membership_expires_at, now()), now());
     v_account.membership_expires_at := v_base + (v_days || ' days')::interval;
@@ -334,7 +347,7 @@ begin
   update public.membership_accounts
     set plan = v_account.plan,
         membership_expires_at = v_account.membership_expires_at,
-        points_balance = points_balance + v_order.points,
+        points_balance = v_account.points_balance + v_order.points,
         updated_at = now()
     where user_id = v_account.user_id
     returning * into v_account;
@@ -361,6 +374,7 @@ begin
 end;
 $$;
 
+revoke execute on function public.membership_complete_order(text, text, text) from public, anon, authenticated;
 grant execute on function public.membership_complete_order(text, text, text) to service_role;
 
 -- ── 邀请奖励：好友首次研究成功后，邀请人 +30、好友 +10（邀请人每月最多 10 个有效邀请）──
@@ -449,4 +463,127 @@ begin
 end;
 $$;
 
+revoke execute on function public.membership_complete_referral(uuid) from public, anon, authenticated;
 grant execute on function public.membership_complete_referral(uuid) to service_role;
+
+-- 订单确认只允许服务端执行。同一渠道交易号不能给多张订单开通。
+create unique index if not exists uq_membership_provider_trade
+  on public.membership_orders(provider, provider_trade_no) where provider_trade_no is not null;
+grant select, insert, update on public.membership_accounts, public.membership_orders,
+  public.membership_point_ledger, public.membership_referrals to service_role;
+grant usage on sequence public.membership_point_ledger_id_seq to service_role;
+
+-- 仅保存随机浏览器标识的摘要和研究轮次摘要，不存提问、IP 或邮箱。
+create table if not exists public.membership_trials (
+  visitor text primary key,
+  rounds text[] not null default '{}',
+  updated_at timestamptz not null default now()
+);
+alter table public.membership_trials enable row level security;
+revoke all on public.membership_trials from public, anon, authenticated;
+grant select, insert, update on public.membership_trials to service_role;
+
+create or replace function public.membership_trial(
+  p_visitor text, p_round text, p_action text, p_limit integer
+) returns jsonb language plpgsql security invoker set search_path = '' as $$
+declare
+  keys text[];
+  charged boolean := false;
+begin
+  if p_action = 'read' then
+    select rounds into keys from public.membership_trials where visitor = p_visitor;
+  else
+    if p_action not in ('reserve','refund') or nullif(p_round,'') is null then
+      raise exception 'invalid trial action';
+    end if;
+    insert into public.membership_trials(visitor) values (p_visitor) on conflict do nothing;
+    select rounds into keys from public.membership_trials where visitor = p_visitor for update;
+    if p_action = 'refund' then
+      keys := array_remove(keys, p_round);
+    elsif not (p_round = any(keys)) then
+      if cardinality(keys) >= p_limit then
+        return jsonb_build_object('ok',false,'remaining',0);
+      end if;
+      keys := array_append(keys, p_round);
+      charged := true;
+    end if;
+    update public.membership_trials set rounds = keys, updated_at = now() where visitor = p_visitor;
+  end if;
+  return jsonb_build_object('ok',true,'charged',charged,'remaining',greatest(0,p_limit-coalesce(cardinality(keys),0)));
+end;
+$$;
+revoke execute on function public.membership_trial(text,text,text,integer) from public,anon,authenticated;
+grant execute on function public.membership_trial(text,text,text,integer) to service_role;
+-- 人工确认收款后签发，兑换时才开通权益。仅服务端可以调用。
+alter table public.membership_orders drop constraint if exists membership_orders_provider_check;
+alter table public.membership_orders add constraint membership_orders_provider_check
+  check (provider in ('wechat', 'alipay', 'manual'));
+
+create table if not exists public.membership_codes (
+  id uuid primary key default gen_random_uuid(),
+  recipient uuid references public.membership_accounts(user_id) on delete cascade,
+  target text, -- 仅保留旧记录
+  issuer uuid not null,
+  hash text unique not null,
+  suffix text not null,
+  issued timestamptz not null default now(),
+  used timestamptz,
+  revoked timestamptz,
+  revoker uuid,
+  check (used is null or revoked is null)
+);
+-- 已发行的绑定码保留 recipient，新码首次核销时记录领取人。
+alter table public.membership_codes alter column recipient drop not null, alter column target drop not null;
+drop index if exists public.membership_code_pending;
+drop function if exists public.membership_code_action(text,uuid,text,uuid,text,text,integer,integer);
+create index if not exists membership_code_recent on public.membership_codes(issued desc);
+alter table public.membership_codes enable row level security;
+revoke all on public.membership_codes from public, anon, authenticated;
+
+create or replace function public.membership_code_action(
+  p_action text, p_actor uuid, p_id uuid, p_hash text, p_suffix text, p_price integer, p_points integer
+) returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_code public.membership_codes%rowtype;
+  v_id uuid;
+  v_result jsonb;
+  v_no text;
+begin
+  if p_action = 'list' then
+    return jsonb_build_object('ok', true, 'records', coalesce((
+      select jsonb_agg(to_jsonb(r) order by r.issued desc) from (
+        select id,issued,suffix,used,revoked from public.membership_codes
+        where p_suffix = '' or suffix = p_suffix order by issued desc limit 50
+      ) r
+    ), '[]'::jsonb));
+  elsif p_action = 'issue' then
+    insert into public.membership_codes(issuer,hash,suffix)
+      values (p_actor,p_hash,p_suffix) returning id into v_id;
+    return jsonb_build_object('ok',true,'id',v_id);
+  elsif p_action = 'revoke' then
+    update public.membership_codes set revoked=now(),revoker=p_actor
+      where id=p_id and used is null and revoked is null;
+    if not found then return jsonb_build_object('ok',false,'reason','stale'); end if;
+    return jsonb_build_object('ok',true);
+  elsif p_action = 'redeem' then
+    select * into v_code from public.membership_codes
+      where hash=p_hash and (recipient is null or recipient=p_actor) and used is null and revoked is null for update;
+    if not found then return jsonb_build_object('ok',false,'reason','invalid'); end if;
+    perform public.membership_ensure_account(p_actor);
+    v_no := 'WXCODE' || v_code.id;
+    insert into public.membership_orders(user_id,out_trade_no,plan_id,provider,amount_cents,points)
+      values (p_actor,v_no,'annual','manual',p_price,p_points);
+    v_result := public.membership_complete_order(v_no,v_code.id::text,'manual');
+    if v_result->>'status' is distinct from 'paid' then raise exception 'redemption failed'; end if;
+    update public.membership_orders set paid_at=v_code.issued where out_trade_no=v_no;
+    update public.membership_codes set used=now(),recipient=p_actor where id=v_code.id;
+    return jsonb_build_object('ok',true,'expiresAt',v_result->'account'->>'membership_expires_at');
+  end if;
+  raise exception 'invalid action';
+end;
+$$;
+revoke execute on function public.membership_code_action(text,uuid,uuid,text,text,integer,integer) from public,anon,authenticated;
+grant execute on function public.membership_code_action(text,uuid,uuid,text,text,integer,integer) to service_role;
+
+notify pgrst, 'reload schema';
+commit;

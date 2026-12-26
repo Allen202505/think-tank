@@ -1,3 +1,4 @@
+import { withMembershipRoute } from '../../../lib/membershipServer';
 import { lookup } from 'node:dns/promises';
 import { SYSTEM_GUARD } from '../../../lib/security';
 import { generateJson } from '../../../lib/ai';
@@ -82,7 +83,7 @@ async function fetchPublicPage(rawUrl) {
   throw new Error('页面跳转次数过多');
 }
 
-export async function POST(request) {
+async function handlePost(request) {
   if (isComplianceModeEnabled()) return complianceBlockedResponse('选股策略提取');
   const ip = getClientIp(request);
   const limited = rateLimit(`strategy-extract:${ip}`, { limit: 8, windowMs: 60 * 1000 });
@@ -138,3 +139,5 @@ export async function POST(request) {
     return Response.json({ error: String(e?.message || '策略提取失败，请稍后重试') }, { status: 502 });
   }
 }
+
+export const POST = withMembershipRoute(handlePost, () => ({ feature: 'strategy_extract' }));

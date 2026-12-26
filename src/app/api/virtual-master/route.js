@@ -1,3 +1,4 @@
+import { withMembershipRoute } from '../../../lib/membershipServer';
 // src/app/api/virtual-master/route.js
 // 邀请大师：根据昵称"全网检索"该人物的公开内容与评价，构建"虚拟大师画像"
 // 返回流式（NDJSON）事件：search → research → build → done/error，前端可展示阶段进度
@@ -163,7 +164,7 @@ async function callDeepSeek(messages, maxTokens = 1500, temperature = 0.7, cfg =
   throw lastErr || new Error('模型请求失败');
 }
 
-export async function POST(request) {
+async function handlePost(request, refundStream) {
   if (isComplianceModeEnabled()) return complianceBlockedResponse('虚拟大师画像生成');
 
   const _rl = rateLimit('virtual-master:' + getClientIp(request), { limit: 30, windowMs: 60000 });
@@ -271,6 +272,7 @@ ${research.slice(0, 5000)}
       } catch (e) {
         const msg = String(e?.message || '');
         const friendly = /abort|timeout|超时/i.test(msg) ? '生成超时，请重试一次' : msg;
+        await refundStream?.();
         emit({ stage: 'error', error: friendly || '服务器内部错误' });
       } finally {
         controller.close();
@@ -283,3 +285,5 @@ ${research.slice(0, 5000)}
     headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' },
   });
 }
+
+export const POST = withMembershipRoute(handlePost, body => body?.name?.trim() ? { feature: 'virtual_master' } : { skip: true });

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import {
   WELCOME_POINTS,
+  TRIAL_LIMIT,
   INVITE_REWARD,
   INVITE_MONTHLY_CAP,
   getPlan,
@@ -71,7 +72,7 @@ function storeFile() {
 }
 
 function emptyStore() {
-  return { version: STORE_VERSION, accounts: {}, ledger: [], orders: [], referrals: [] };
+  return { version: STORE_VERSION, codes: [], accounts: {}, ledger: [], orders: [], referrals: [] };
 }
 
 function normalizeStore(value) {
@@ -79,6 +80,8 @@ function normalizeStore(value) {
   if (!value || typeof value !== 'object') return base;
   return {
     version: STORE_VERSION,
+    codes: value.codes || [],
+    trials: value.trials || {},
     accounts: value.accounts && typeof value.accounts === 'object' ? value.accounts : {},
     ledger: Array.isArray(value.ledger) ? value.ledger : [],
     orders: Array.isArray(value.orders) ? value.orders : [],
@@ -143,7 +146,7 @@ function ensureAccountInData(data, user) {
     plan: 'free',
     membershipExpiresAt: null,
     pointsBalance: WELCOME_POINTS,
-    welcomeGranted: true,
+    welcomeGranted: WELCOME_POINTS > 0,
     inviteCode,
     referredBy: null,
     referralRewarded: false,
@@ -151,7 +154,7 @@ function ensureAccountInData(data, user) {
     updatedAt: at,
   };
   data.accounts[userId] = account;
-  data.ledger.push({
+  if (WELCOME_POINTS > 0) data.ledger.push({
     id: randomUUID(),
     userId,
     delta: WELCOME_POINTS,
@@ -289,7 +292,8 @@ async function completeReferralLocal(inviteeUserId) {
 async function consumePointsLocal(user, { feature, cost, label, chargeKey, byok = false, dailyFree = false }) {
   return withLocalStore(async (data) => {
     const account = ensureAccountInData(data, user);
-    if (byok && isMembershipActive(account)) {
+    if (!isMembershipActive(account)) return { ok: false, code: 'INACTIVE' };
+    if (byok) {
       return { ok: true, charged: false, freeByok: true, cost: 0, balance: account.pointsBalance, account: publicAccount(account), member: true, chargeKey: chargeKey || null };
     }
     const key = chargeKey || `${feature}:${randomUUID()}`;
@@ -328,28 +332,30 @@ async function refundPointsLocal(user, charge, reason = '研究未成功完成')
   });
 }
 
-async function createOrderLocal({ user, plan, provider, outTradeNo, payPayload = null }) {
-  return withLocalStore(async (data) => {
-    ensureAccountInData(data, user);
-    const at = nowIso();
-    const order = {
-      id: randomUUID(),
-      outTradeNo,
-      userId: user.id,
-      planId: plan.id,
-      provider,
-      amountCents: plan.priceCents,
-      points: plan.points,
-      status: 'pending',
-      providerTradeNo: null,
-      paidAt: null,
-      payPayload,
-      createdAt: at,
-      updatedAt: at,
-    };
-    data.orders.push(order);
-    return { ok: true, order };
-  });
+function insertLocalOrder(data, { user, plan, provider, outTradeNo, payPayload = null }) {
+  ensureAccountInData(data, user);
+  const at = nowIso();
+  const order = {
+    id: randomUUID(),
+    outTradeNo,
+    userId: user.id,
+    planId: plan.id,
+    provider,
+    amountCents: plan.priceCents,
+    points: plan.points,
+    status: 'pending',
+    providerTradeNo: null,
+    paidAt: null,
+    payPayload,
+    createdAt: at,
+    updatedAt: at,
+  };
+  data.orders.push(order);
+  return order;
+}
+
+async function createOrderLocal(input) {
+  return withLocalStore(data => ({ ok: true, order: insertLocalOrder(data, input) }));
 }
 
 async function getOrderLocal(orderId, userId) {
@@ -380,6 +386,7 @@ function applyOrderInData(data, order, { providerTradeNo = null, provider = null
   const at = nowIso();
   const now = new Date();
   if (plan.durationDays > 0) {
+    if (!isMembershipActive(account)) account.pointsBalance = 0;
     const currentExpiry = account.membershipExpiresAt ? new Date(account.membershipExpiresAt) : null;
     const base = currentExpiry && currentExpiry.getTime() > now.getTime() ? currentExpiry : now;
     const next = new Date(base.getTime() + plan.durationDays * 86400000);
@@ -584,6 +591,7 @@ async function consumePointsSupabase(user, { feature, cost, label, chargeKey, by
   });
   if (error) return dbError(error);
   const value = Array.isArray(data) ? data[0] : (data || {});
+  if (value.status === 'inactive') return { ok: false, code: 'INACTIVE' };
   if (value.status === 'insufficient') {
     return { ok: false, code: 'INSUFFICIENT_POINTS', required: cost, balance: Number(value.balance || 0), feature, label: label || feature };
   }
@@ -643,7 +651,8 @@ async function createOrderSupabase({ user, plan, provider, outTradeNo, payPayloa
 async function getOrderSupabase(orderId, userId) {
   const ready = supabaseReady();
   if (!ready.ok) return ready;
-  let query = ready.client.from('membership_orders').select('*').or(`id.eq.${orderId},out_trade_no.eq.${orderId}`);
+  const field = /^[0-9a-f-]{36}$/i.test(orderId) ? 'id' : 'out_trade_no';
+  let query = ready.client.from('membership_orders').select('*').eq(field, orderId);
   if (userId) query = query.eq('user_id', userId);
   const { data, error } = await query.maybeSingle();
   if (error) return dbError(error);
@@ -760,4 +769,68 @@ export async function getAccountInvitation(user) {
 
 export async function bindAccountInvitation(user, code) {
   return applyInviteCodeSupabase(user, code);
+}
+
+
+export async function updateTrial(visitor, round = '', action = 'read') {
+  if (!useLocal()) {
+    const ready = supabaseReady();
+    if (!ready.ok) return ready;
+    const { data, error } = await ready.client.rpc('membership_trial', {
+      p_visitor: visitor, p_round: round, p_action: action, p_limit: TRIAL_LIMIT,
+    });
+    return error ? dbError(error) : data;
+  }
+  return withLocalStore((data) => {
+    data.trials ||= {};
+    const rounds = new Set(data.trials[visitor] || []);
+    const charged = action === 'reserve' && !rounds.has(round);
+    if (charged && rounds.size >= TRIAL_LIMIT) return { ok: false, remaining: 0 };
+    if (charged) rounds.add(round);
+    if (action === 'refund') rounds.delete(round);
+    if (action !== 'read') data.trials[visitor] = [...rounds];
+    return { ok: true, charged, remaining: TRIAL_LIMIT - rounds.size };
+  });
+}
+
+// Caller verifies administrative access. Only the one-time issue response contains the full code.
+export async function runCodeAction({ action, user, id, hash, suffix }) {
+  const plan = getPlan('annual');
+  if (!useLocal()) {
+    const { client } = supabaseReady();
+    if (!client) return { ok: false };
+    const { data, error } = await client.rpc('membership_code_action', {
+      p_action: action, p_actor: user.id, p_id: id || null,
+      p_hash: hash, p_suffix: suffix, p_price: plan.priceCents, p_points: plan.points,
+    });
+    return error ? { ok: false } : data;
+  }
+  return withLocalStore(data => {
+    if (action === 'list') {
+      const records = data.codes.filter(row => !suffix || row.suffix === suffix)
+        .slice(-50).reverse().map(({ id, issued, suffix, used, revoked }) => ({ id, issued, suffix, used, revoked }));
+      return { ok: true, records };
+    }
+    if (action === 'issue') {
+      const codeId = randomUUID();
+      data.codes.push({ id: codeId, recipient: null, hash, suffix,
+        issuer: user.id, issued: nowIso(), used: null, revoked: null });
+      return { ok: true, id: codeId };
+    }
+    const row = data.codes.find(c => !c.used && !c.revoked && (action === 'revoke'
+      ? c.id === id : c.hash === hash && (!c.recipient || c.recipient === user.id)));
+    if (!row) return { ok: false, reason: action === 'revoke' ? 'stale' : 'invalid' };
+    if (action === 'revoke') {
+      row.revoked = nowIso();
+      row.revoker = user.id;
+      return { ok: true };
+    }
+    const order = insertLocalOrder(data, { user, plan, provider: 'manual', outTradeNo: 'WXCODE' + row.id });
+    const paid = applyOrderInData(data, order, { providerTradeNo: row.id });
+    if (!paid.ok) throw new Error('Redemption failed');
+    row.recipient = user.id;
+    row.used = order.paidAt;
+    order.paidAt = row.issued;
+    return { ok: true, expiresAt: paid.account.membershipExpiresAt };
+  });
 }

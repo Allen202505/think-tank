@@ -1,7 +1,10 @@
 // 会员与积分方案的唯一配置源：前后端共用，避免价格/积分口径漂移。
-// 基础规则：积分作为站内研究额度的计量单位，不单独售卖；新用户 100 积分；年度会员 98 元/年含 1,200 积分。
+// 基础规则：积分作为站内研究额度的计量单位，不单独售卖；免登录体验 10 次；年度会员 98 元/年含 1,200 积分。
 
-export const WELCOME_POINTS = 100;
+export const WELCOME_POINTS = 0;
+export const TRIAL_LIMIT = 10;
+export const POINTS_PER_USE = 10;
+export function usesLeft(points) { return Math.floor(Number(points || 0) / POINTS_PER_USE); }
 export const INVITE_REWARD = { inviter: 30, invitee: 10 };
 export const INVITE_MONTHLY_CAP = 10;
 export const INVITE_MONTHLY_POINT_CAP = 300;
@@ -17,32 +20,38 @@ export const MEMBERSHIP_PLANS = {
     points: 1200,
     durationDays: 365,
     tag: '推荐',
-    description: '98 元/年，含 1,200 研究积分（约 100 积分/月）。',
+    description: '98 元/年，含 120 次研究。',
     features: [
-      '全年 1,200 研究积分（约 100 积分/月）',
+      '全年 120 次研究',
       '全部研究模块可用',
-      '会员使用自己的 API Key 时，研究不扣平台积分',
+      '会员自带 API Key 不扣次数',
       '会员专属标识与有效期管理',
     ],
   },
 };
 
 export const FEATURE_COSTS = {
-  master_pk: { points: 8, label: '大师PK（一轮）' },
-  master_pk_followup: { points: 4, label: '大师PK · 追问' },
-  master_reply: { points: 2, label: '大师PK · 举手提问' },
-  breakfast_quick: { points: 10, label: '巴菲特的早餐 · 快速' },
-  breakfast_deep: { points: 25, label: '巴菲特的早餐 · 深度' },
-  breakfast_followup: { points: 3, label: '巴菲特的早餐 · 追问' },
-  fundamental: { points: 10, label: '基础面研究' },
-  fundamental_followup: { points: 2, label: '基础面研究 · 追问' },
-  supply_chain: { points: 8, label: '供应链瓶颈分析' },
-  industry_cycle: { points: 6, label: '行业周期分析' },
-  munger_report: { points: 12, label: '芒格教你读财报' },
-  munger_long_pdf: { points: 20, label: '芒格教你读财报 · 长文本' },
-  munger_followup: { points: 3, label: '芒格教你读财报 · 追问' },
-  naval_ask: { points: 3, label: '纳瓦尔知识问答', dailyFree: true },
-  pool_import: { points: 3, label: '自选股智能导入' },
+  strategy_extract: { points: POINTS_PER_USE, label: '策略提取' },
+  pool_suggest: { points: POINTS_PER_USE, label: '自选股分析' },
+  pool_review: { points: POINTS_PER_USE, label: '自选股复盘' },
+  zen: { points: POINTS_PER_USE, label: '缠论分析' },
+  virtual_master: { points: POINTS_PER_USE, label: '构建大师' },
+  explain: { points: POINTS_PER_USE, label: '术语解读' },
+  master_pk: { points: POINTS_PER_USE, label: '大师PK（一轮）' },
+  master_pk_followup: { points: POINTS_PER_USE, label: '大师PK · 追问' },
+  master_reply: { points: POINTS_PER_USE, label: '大师PK · 举手提问' },
+  breakfast_quick: { points: POINTS_PER_USE, label: '巴菲特的早餐 · 快速' },
+  breakfast_deep: { points: POINTS_PER_USE, label: '巴菲特的早餐 · 深度' },
+  breakfast_followup: { points: POINTS_PER_USE, label: '巴菲特的早餐 · 追问' },
+  fundamental: { points: POINTS_PER_USE, label: '基础面研究' },
+  fundamental_followup: { points: POINTS_PER_USE, label: '基础面研究 · 追问' },
+  supply_chain: { points: POINTS_PER_USE, label: '供应链瓶颈分析' },
+  industry_cycle: { points: POINTS_PER_USE, label: '行业周期分析' },
+  munger_report: { points: POINTS_PER_USE, label: '芒格教你读财报' },
+  munger_long_pdf: { points: POINTS_PER_USE, label: '芒格教你读财报 · 长文本' },
+  munger_followup: { points: POINTS_PER_USE, label: '芒格教你读财报 · 追问' },
+  naval_ask: { points: POINTS_PER_USE, label: '纳瓦尔知识问答', dailyFree: true },
+  pool_import: { points: POINTS_PER_USE, label: '自选股智能导入' },
 };
 
 export const FREE_FEATURES = [
@@ -53,7 +62,7 @@ export const FREE_FEATURES = [
 ];
 
 export function getPlan(planId) {
-  return MEMBERSHIP_PLANS[String(planId || '')] || null;
+  return Object.hasOwn(MEMBERSHIP_PLANS, planId) ? MEMBERSHIP_PLANS[planId] : null;
 }
 
 export function getPlanList() {
@@ -79,4 +88,14 @@ export function formatPoints(points) {
 
 export function planDurationDays(planId) {
   return getPlan(planId)?.durationDays || 0;
+}
+
+export function researchOffers(enabled) {
+  const base = { '@type': 'Offer', price: '0', priceCurrency: 'CNY' };
+  if (!enabled) return base;
+  const plan = MEMBERSHIP_PLANS.annual;
+  return [
+    { ...base, name: TRIAL_LIMIT + ' 次免费体验' },
+    { ...base, name: plan.name, price: String(plan.priceCents / 100) },
+  ];
 }

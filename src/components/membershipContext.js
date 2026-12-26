@@ -13,7 +13,7 @@ const EMPTY = {
   plans: [],
   featureCosts: {},
   freeFeatures: [],
-  welcomePoints: 100,
+  welcomePoints: 0,
   inviteReward: { inviter: 30, invitee: 10 },
   loading: false,
   error: '',

@@ -127,7 +127,7 @@ export default function AuthModal({ open, onClose }) {
           </div>
         ) : (
           <form className="auth-body" onSubmit={submit}>
-            <div className="auth-note">{membershipEnabled ? '新用户可领取 100 研究积分，股票池可跨设备同步。' : '登录后可跨设备同步股票池。你的 API Key 只保存在本机。'}</div>
+            <div className="auth-note">{membershipEnabled ? '年度会员绑定当前账号，登录后可跨设备使用。' : '登录后可跨设备同步股票池。你的 API Key 只保存在本机。'}</div>
             <div className="auth-modes" role="group" aria-label="登录方式">
               {['otp', 'password'].map(item => (
                 <button key={item} type="button" disabled={!!busy} aria-pressed={mode === item} className={mode === item ? 'active' : ''}

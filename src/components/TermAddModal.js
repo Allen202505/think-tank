@@ -80,7 +80,7 @@ export default function TermAddModal() {
   }, [selected]);
 
   const askNaval = useCallback(async (question, conversation) => {
-    if (!ensureAiReady()) throw new Error('AI 免费体验次数已用完，请先配置 API Key');
+    if (!ensureAiReady()) throw new Error('免费体验次数已用完');
     consumeFree();
     const context = [
       askContext,

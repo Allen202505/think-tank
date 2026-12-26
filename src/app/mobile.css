@@ -256,7 +256,7 @@
   }
   .phone-outline span { font: 13px var(--font-mono); color: var(--accent-strong); }
   .phone-settings .phone-row { position: sticky; top: 0; background: var(--bg-card); }
-  .phone-support { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 24px; }
+  .phone-support { display: grid; grid-template-columns: 1fr; gap: 10px; margin-top: 24px; }
   .phone-support small { white-space: normal; font-size: 11px; }
   .phone-support strong { font-size: 14px; }
   .history-q, .profile-modal p, .profile-modal blockquote { font-size: 16px; line-height: 1.75; }

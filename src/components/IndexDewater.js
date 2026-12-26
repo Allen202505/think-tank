@@ -8,7 +8,6 @@ import {
 } from 'lucide-react';
 import ModuleHero from './ModuleHero';
 import GlobalIndicesCompare from './GlobalIndicesCompare';
-import RewardButton from './RewardButton';
 import { readApiResponse } from '../lib/apiResponse.mjs';
 import { readJsonCache, writeJsonCache } from '../lib/browserCache.mjs';
 import {
@@ -764,7 +763,6 @@ export default function IndexDewater() {
               <SelectionTable items={current?.selection?.items || []} />
             </details>
           </section>
-          {result && !loading && <RewardButton />}
 
         </main>
       </div>

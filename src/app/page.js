@@ -39,14 +39,14 @@ import './mobile.css';
 import { DebateRoster, QuestionIdeas, QuickDebate } from '../components/MobileDebate';
 import SidebarNav from '../components/SidebarNav';
 import ToolboxTabs from '../components/ToolboxTabs';
+import { researchOffers } from '../lib/membershipPlans.mjs';
 import { useComplianceMode } from '../components/ComplianceModeProvider';
 import { useFeatureAccess } from '../components/FeatureAccessProvider';
 import ComplianceBanner from '../components/ComplianceBanner';
 import MembershipProvider from '../components/MembershipProvider';
 import ContactEntry from '../components/ContactEntry';
-import SponsorWidget from '../components/SponsorWidget';
+import MembershipEntry from '../components/MembershipEntry';
 import Dice3D from '../components/Dice3D';
-import RewardButton from '../components/RewardButton';
 import { COMPLIANCE_REFUSAL_MESSAGE, detectDirectAdviceRequest, isComplianceSafeTab, isComplianceSafeToolboxTab } from '../lib/compliancePolicy.mjs';
 
 const ModuleLoading = () => (
@@ -266,7 +266,7 @@ function isPhoneLayout() {
 }
 
 export default function Home() {
-  const { enabled: complianceMode } = useComplianceMode();
+  const { enabled: complianceMode, membershipEnabled } = useComplianceMode();
   const { ready: featureAccessReady, features: featureAccess } = useFeatureAccess();
   const canUseMasterLeague = !complianceMode && Boolean(featureAccess.master_league);
   const canUseZen = !complianceMode && Boolean(featureAccess.zen_short);
@@ -280,7 +280,7 @@ export default function Home() {
         description: '提供大师PK研究版、巴菲特的早餐研究版、基础面研究、财报事实解读、供应链研究、行业周期分析、自选股与指数统计；不提供证券投资咨询、个股推荐或买卖建议',
         applicationCategory: 'FinanceApplication',
         operatingSystem: 'Web',
-        offers: { '@type': 'Offer', price: '0', priceCurrency: 'CNY' },
+        offers: researchOffers(membershipEnabled),
       }
     : {
         '@context': 'https://schema.org',
@@ -290,11 +290,7 @@ export default function Home() {
         description: '汇聚巴菲特、芒格、索罗斯等世界顶级投资大师的智慧，通过AI模拟激烈辩论，为您的投资决策提供多角度专业参考',
         applicationCategory: 'FinanceApplication',
         operatingSystem: 'Web',
-        offers: {
-          '@type': 'Offer',
-          price: '0',
-          priceCurrency: 'CNY',
-        },
+        offers: researchOffers(membershipEnabled),
       };
 
   const [theme, setTheme] = useState('white'); // 默认纯白；SSR 与首帧一致，挂载后 effect 再读 localStorage
@@ -775,13 +771,14 @@ export default function Home() {
       return;
     }
 
-    if (!ensureAiReady()) return;
+    if (!ensureAiReady()) { setInviteBusy(false); setInvitePhase('form'); return; }
     try {
-      const res = await fetch('/api/virtual-master', {
+      const res = await membershipFetch('/api/virtual-master', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: nm, aiConfig: getAiConfig() }),
       });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || '生成失败，请稍后重试');
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
@@ -806,6 +803,7 @@ export default function Home() {
               finished = true;
             } else if (ev.stage === 'error') {
               setInviteError(ev.error || '生成失败，请重试');
+              window.dispatchEvent(new Event('membership-refresh'));
               setInvitePhase('form');
               finished = true;
             }
@@ -1104,12 +1102,12 @@ export default function Home() {
       explainLoadingRef.current = false;
       return;
     }
-    if (!ensureAiReady()) return;
+    if (!ensureAiReady()) { setExplain(null); return; }
     setExplainText('');
     setExplainLoading(true);
     explainLoadingRef.current = true;
     try {
-      const res = await fetch('/api/explain', {
+      const res = await membershipFetch('/api/explain', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1145,6 +1143,7 @@ export default function Home() {
               }
               setExplainText(full);
             } else if (j.error) {
+              window.dispatchEvent(new Event('membership-refresh'));
               // 已生成部分内容时保留文字，仅提示可重试；完全失败才整屏报错
               if (full) setExplainWarn(j.error);
               else setExplainError(j.error);
@@ -1641,7 +1640,6 @@ export default function Home() {
         onOpenAuth={() => setAuthOpen(true)}
       />
       <AiSettingsModal open={aiSettingsOpen} onClose={() => setAiSettingsOpen(false)} />
-      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
       <TermAddModal />
 
       <div className="app-shell">
@@ -1652,7 +1650,7 @@ export default function Home() {
           </div>
           <SidebarNav tab={tab} onSwitch={switchTab} t={t} />
           <div className="app-sidebar-foot">
-        <SponsorWidget variant="sidebar" />
+        <MembershipEntry />
         <ContactEntry />
         <div className="sb-foot-row">
           <button
@@ -2123,7 +2121,6 @@ export default function Home() {
                   </div>
                 )}
 
-                {resultOutputComplete && <RewardButton />}
                 {resultOutputComplete && <TrialBalance compact />}
                 <div className={`followup-section${resultOutputComplete ? '' : ' phone-waiting'}`}>
                   {error && rounds.length > 0 && <div className="error-msg phone-followup-error" role="alert">{error}</div>}
@@ -2482,6 +2479,7 @@ export default function Home() {
       
       </div>
       </MembershipProvider>
+      <AuthModal open={authOpen} onClose={() => setAuthOpen(false)} />
     </AuthProvider>
   );
 }

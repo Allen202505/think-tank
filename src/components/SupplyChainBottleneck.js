@@ -38,7 +38,6 @@ import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { readApiResponse } from '../lib/apiResponse.mjs';
 import { readJsonCache, researchCacheTtlMs, writeJsonCache } from '../lib/browserCache.mjs';
 import ModuleHero from './ModuleHero';
-import RewardButton from './RewardButton';
 import Dice3D from './Dice3D';
 import { useComplianceMode } from './ComplianceModeProvider';
 import styles from './SupplyChainBottleneck.module.css';
@@ -641,7 +640,6 @@ export default function SupplyChainBottleneck() {
             </details>
             <p className={styles.disclaimer}>{analysis.disclaimer}</p>
           </section>
-          <RewardButton />
         </div>
       ) : null}
     </div>

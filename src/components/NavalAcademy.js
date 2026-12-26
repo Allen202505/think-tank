@@ -7,6 +7,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { MasterAvatar } from './ui';
 import AskDrawer from './AskDrawer';
+import { useMembershipConfig } from './ComplianceModeProvider';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
 import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { NAVAL } from '../lib/navalPrompts';
@@ -16,7 +17,6 @@ import { loadTerms, saveTerms, upsertTerm, pushTermsCloud, notifyTermsChanged, a
 import { renderInlineRich } from '../lib/renderInlineMd';
 import TermLibraryModal from './TermLibraryModal';
 import ModuleHero from './ModuleHero';
-import RewardButton from './RewardButton';
 import Dice3D from './Dice3D';
 import { useComplianceMode } from './ComplianceModeProvider';
 
@@ -107,6 +107,7 @@ function renderRich(text, keyBase, highlights) {
 }
 
 export default function NavalAcademy() {
+  const { enabled: membershipEnabled } = useMembershipConfig();
   const { user } = useAuth();
   const { enabled: complianceMode } = useComplianceMode();
   const assistantName = complianceMode ? '知识助手' : NAVAL.name;
@@ -214,7 +215,7 @@ export default function NavalAcademy() {
   const sendAsk = useCallback(async (raw, opts = {}) => {
     const msg = String(raw || query || '').trim();
     if (!msg || askLoading) return;
-    if (!ensureAiReady()) { setAskError('AI 免费体验次数已用完，请先配置自己的 API Key 继续使用'); return; }
+    if (!ensureAiReady()) { setAskError('免费体验次数已用完'); return; }
     consumeFree();
     setAskError('');
     setAskLoading(true);
@@ -343,7 +344,7 @@ export default function NavalAcademy() {
   // 模块2：生成今日知识点
   const generateToday = useCallback(async () => {
     if (genLoading) return;
-    if (!ensureAiReady()) { setDailyError('AI 免费体验次数已用完，请先配置自己的 API Key 继续使用'); return; }
+    if (!membershipEnabled && !ensureAiReady()) { setDailyError('免费体验次数已用完'); return; }
     consumeFree();
     setGenLoading(true);
     setDailyError('');
@@ -377,7 +378,7 @@ export default function NavalAcademy() {
     } finally {
       setGenLoading(false);
     }
-  }, [genLoading]);
+  }, [membershipEnabled, genLoading]);
 
   // 模块2：查看某一期
   const openIssue = useCallback(async (date) => {
@@ -577,7 +578,6 @@ export default function NavalAcademy() {
                     <span>{assistantName} 正在整理思路…</span>
                   </div>
                 )}
-                {!askLoading && thread.some((m) => m.role === 'naval' && m.content) && <RewardButton />}
                 <div ref={threadEndRef} />
               </div>
             )}
@@ -626,7 +626,6 @@ export default function NavalAcademy() {
                   </div>
                   <div className="mg-speech-body">{renderRich(activeIssue.content, `issue${activeIssue.issue_date}`)}</div>
                 </div>
-                <RewardButton />
               </>
             )}
             {viewLoading && <div className="mg-loading nv-loading"><Dice3D size={34} spinning /><span>加载期数中…</span></div>}

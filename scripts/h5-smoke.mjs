@@ -147,9 +147,9 @@ try {
   await click('.phone-back');
   await page.waitForSelector('.phone-catalog');
   await capture(page, 'hall');
-  await click('.phone-support [aria-label="赞助本站运行维护"]');
-  await page.waitForSelector('img[src*="sponsor-wechat"]');
-  await page.keyboard.press('Escape');
+  assert.doesNotMatch(await page.locator('body').innerText(), /赞助|打赏/);
+  await click('.phone-support [title="扫码反馈问题或建议"]');
+  await page.waitForSelector('a:has-text("新窗口打开")');
   await page.keyboard.press('Escape');
 
   await tab('breakfast');
@@ -165,7 +165,7 @@ try {
   await click('.phone-resume');
   await page.waitForSelector('.bk-turn-row-text');
   await page.close();
-  console.log('PASS debate, history, font, theme, scroll, pools, hall, sponsor, news');
+  console.log('PASS debate, history, font, theme, scroll, pools, hall, feedback, news');
 
   const tools = await open(390);
   let requests = 0;

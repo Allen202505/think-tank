@@ -1,3 +1,4 @@
+import { withMembershipRoute } from '../../../../lib/membershipServer';
 // src/app/api/pools/review —— 求大师评价我的票
 // POST { symbols: ['603977',...], poolName, aiConfig } → { ok, result: { poolName, masters: [{...master, speech, risk}], summary } }
 // 随机邀请几位大师，轮流发言：结合最新市场行情，尽可能夸奖用户的持仓（心理按摩），并略带一句潜在风险。
@@ -70,7 +71,7 @@ async function buildSnapshot(symbols) {
   return lines.join('\n\n');
 }
 
-export async function POST(request) {
+async function handlePost(request) {
   if (isComplianceModeEnabled()) return complianceBlockedResponse('大师持仓点评');
   try {
     const _rl = rateLimit('pools-review:' + getClientIp(request), { limit: 20, windowMs: 60000 });
@@ -164,3 +165,5 @@ ${snapshot ? `【最新市场数据快照】\n${snapshot}\n` : ''}
     return Response.json({ error: e.message || '服务器内部错误' }, { status: 500 });
   }
 }
+
+export const POST = withMembershipRoute(handlePost, () => ({ feature: 'pool_review' }));

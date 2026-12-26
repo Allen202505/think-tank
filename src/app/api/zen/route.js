@@ -1,3 +1,4 @@
+import { withMembershipRoute } from '../../../lib/membershipServer';
 // src/app/api/zen/route.js
 // 缠中说禅 · 看短线：用缠论方法对单只股票做短线分析评估
 // POST { query: '股票名称或代码' }
@@ -144,7 +145,7 @@ function unwrapNested(parsed) {
   return { ...parsed, ...inner, content: inner.content.trim() };
 }
 
-export async function POST(request) {
+async function handlePost(request) {
   if (isComplianceModeEnabled()) return complianceBlockedResponse('缠中说禅短线分析');
   try {
   const _rl = rateLimit('zen:' + getClientIp(request), { limit: 30, windowMs: 60000 });
@@ -253,3 +254,5 @@ ${dataBlock}
     return Response.json({ error: isNet ? '连接 AI 服务失败（网络异常），请稍后重试' : (e.message || '服务器内部错误') }, { status: 500 });
   }
 }
+
+export const POST = withMembershipRoute(handlePost, () => ({ feature: 'zen' }));

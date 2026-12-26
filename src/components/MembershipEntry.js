@@ -1,45 +1,28 @@
 'use client';
 
+import { usesLeft } from '../lib/membershipPlans.mjs';
 import { useMembership } from './membershipContext';
 import styles from './Membership.module.css';
 
 export default function MembershipEntry({ variant = 'sidebar' }) {
   const m = useMembership();
-  if (!m.enabled) return null;
-  const user = m.user;
-  const account = m.account;
-  const balance = Number(account?.pointsBalance || 0);
-  const isMember = Boolean(account?.isMember);
-
-  if (variant === 'mobile') {
-    return (
-      <button
-        type="button"
-        className={styles.entryMobile}
-        onClick={() => m.openMembership('overview')}
-        title={isMember ? `年度会员 · 剩余 ${balance} 积分` : (user ? `剩余 ${balance} 积分 · 开通年度会员` : '会员中心 · 查看会员权益与方案')}
-        aria-label="会员中心与积分"
-      >
-        <span aria-hidden="true">★</span>
-        <span>{!user ? '会员' : `${balance}分`}</span>
-      </button>
-    );
-  }
-
-  const title = !user ? '会员中心' : (isMember ? `会员 · ${balance} 积分` : `${balance} 积分`);
-  const sub = !user ? '查看会员权益与方案' : (isMember ? '年度研究会员' : '开通会员 98 元/年');
+  if (!m.enabled && !m.preview) return null;
+  const member = m.account?.isMember;
+  const remaining = member ? usesLeft(m.account.pointsBalance) : m.status.trialRemaining;
+  const hint = m.preview ? '查看年度会员方案' : remaining == null ? '查看年度会员权益'
+    : member ? `研究剩余 ${remaining} 次`
+    : remaining ? `免费体验剩 ${remaining} 次` : '体验已用完 · ¥98/年';
+  const mobile = variant === 'mobile';
   return (
-    <button
-      type="button"
-      className={styles.entrySidebar}
-      onClick={() => m.openMembership('overview')}
-      title="打开会员中心：会员权益、开通、邀请与积分明细"
-    >
-      <span className={styles.entryIcon} aria-hidden="true">★</span>
-      <span className={styles.entryText}>
-        <strong>{title}</strong>
-        <small>{sub}</small>
-      </span>
+    <button type="button" className={mobile ? styles.entryMobile : styles.entrySidebar}
+      onClick={() => m.openMembership('overview')} title={hint} aria-label="会员中心">
+      <span className={mobile ? undefined : styles.entryIcon} aria-hidden="true">★</span>
+      {mobile ? '会员' : (
+        <span className={styles.entryText}>
+          <strong>{member ? '年度会员' : '会员中心'}</strong>
+          <small>{hint}</small>
+        </span>
+      )}
     </button>
   );
 }

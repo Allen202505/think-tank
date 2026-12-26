@@ -4,7 +4,6 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { MasterAvatar } from './ui';
 import AskDrawer from './AskDrawer';
 import ModuleHero from './ModuleHero';
-import RewardButton from './RewardButton';
 import Dice3D from './Dice3D';
 import { findMasterById } from '../lib/breakfast';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
@@ -968,7 +967,6 @@ export default function CrocodileFundamental() {
           <div className="mg-ask-row">
             <button type="button" className="mg-btn mg-ask-btn" onClick={() => { setSeed(''); setAskOpen(true); }}>✋ 举手提问</button>
           </div>
-          <RewardButton />
         </div>
       )}
 
@@ -983,7 +981,6 @@ export default function CrocodileFundamental() {
             </div>
             <div className="mg-speech-body">{renderRich(fallbackText, null, complianceMode)}</div>
           </div>
-          <RewardButton />
         </div>
       )}
         </div>

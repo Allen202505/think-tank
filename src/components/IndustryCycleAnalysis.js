@@ -10,7 +10,6 @@ import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { readApiResponse } from '../lib/apiResponse.mjs';
 import Dice3D from './Dice3D';
 import ModuleHero from './ModuleHero';
-import RewardButton from './RewardButton';
 import { CYCLE_STAGES, stageIndex } from '../lib/industryCycleMeta';
 import { marketAwareTtlMs, readJsonCache, writeJsonCache } from '../lib/browserCache.mjs';
 import { useComplianceMode } from './ComplianceModeProvider';
@@ -807,7 +806,6 @@ export default function IndustryCycleAnalysis() {
             ) : null}
             <p className={styles.disclaimer}>本模块用于周期性研究框架展示，不构成投资建议。实时与历史数据以页面标注日期为准，缺失指标不参与评分。</p>
           </section>
-          <RewardButton />
         </div>
       ) : null}
     </div>

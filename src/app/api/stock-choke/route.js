@@ -325,7 +325,7 @@ async function handlePost(request) {
 function resolveStockChokeCharge(body) {
   const industry = String(body?.industry || '').trim();
   if (industry.length < 2) return { skip: true };
-  if (body?.focus && detectDirectAdviceRequest(body.focus).blocked) return { skip: true };
+  if (isComplianceModeEnabled() && body?.focus && detectDirectAdviceRequest(body.focus).blocked) return { skip: true };
   return { feature: 'supply_chain', chargeKey: body.chargeKey };
 }
 

@@ -6,14 +6,13 @@ import StockPoolImportModal from './StockPoolImportModal';
 import { MasterAvatar } from './ui';
 import useMobileDetail from './useMobileDetail';
 import ModuleHero from './ModuleHero';
-import RewardButton from './RewardButton';
 import { ensureAiReady, getAiConfig } from '../lib/aiGate';
 import { compareSortValues } from '../lib/tableSort.mjs';
 import { normalizePoolFreezeCount, removeSymbolFromPool, STOCK_POOL_FREEZE_OPTIONS } from '../lib/stockPoolUi.mjs';
 
 import { loadUserPoolsLocal as loadUserPools, saveUserPoolsLocal as saveUserPools, fetchPoolsServer, syncPoolsOnLogin, upsertPoolServer, deletePoolServer } from '../lib/userPools';
 import { useAuth } from '../lib/authProvider';
-import { membershipAuthHeaders } from '../lib/membershipClient';
+import { membershipAuthHeaders, membershipFetch } from '../lib/membershipClient';
 import { useComplianceMode } from './ComplianceModeProvider';
 
 const HIDDEN_KEY = 'thinktank_hidden_presets';
@@ -652,7 +651,7 @@ export default function StockPools({ fishRequest = 0 }) {
     setSuggestEmptied(false);
     setSuggestResult(null);
     try {
-      const res = await fetch('/api/pools/suggest', {
+      const res = await membershipFetch('/api/pools/suggest', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: q, aiConfig: getAiConfig() }),
@@ -727,7 +726,7 @@ export default function StockPools({ fishRequest = 0 }) {
     setReviewError('');
     setReviewResult(null);
     try {
-      const res = await fetch('/api/pools/review', {
+      const res = await membershipFetch('/api/pools/review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ symbols: target.symbols, poolName: target.name, aiConfig: getAiConfig() }),
@@ -1110,7 +1109,6 @@ export default function StockPools({ fishRequest = 0 }) {
                     <div className="sp-review-summary">{renderInline(reviewResult.summary, 'svc-sum')}</div>
                   )}
                   <div className="sp-review-disclaimer">本内容由 AI 生成，仅供学习交流与娱乐参考，不构成任何投资建议或意见，据此操作风险自负。</div>
-                  <RewardButton />
                 </div>
               )}
             </div>
@@ -1386,7 +1384,6 @@ export default function StockPools({ fishRequest = 0 }) {
                       );
                     })}
                   </ul>
-                  <RewardButton />
                 </>
               )}
             </div>

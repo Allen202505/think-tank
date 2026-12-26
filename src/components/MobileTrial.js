@@ -11,6 +11,7 @@ import { supabaseEnabled } from '../lib/supabaseClient';
 const message = '来大师吵股聊聊投资？选几位大师，听听他们对同一个问题的不同看法。';
 
 export function TrialBalance({ compact = false }) {
+  const membership = useMembership();
   const [balance, setBalance] = useState(null);
   useEffect(() => {
     const update = () => setBalance(trialBalance());
@@ -22,6 +23,12 @@ export function TrialBalance({ compact = false }) {
       window.removeEventListener('storage', update);
     };
   }, []);
+  if (membership.enabled) {
+    const left = membership.status.trialRemaining;
+    if (membership.account?.isMember || left == null || (compact && left > 2)) return null;
+    if (!left) return <button className="trial-link" type="button" onClick={() => membership.openMembership('buy')}>体验已用完 · 查看年度会员</button>;
+    return <span className="trial-remaining">免费体验剩 {left} 次</span>;
+  }
   if (!balance) return null;
   if (balance.left > 0) return compact ? null : <span className="trial-remaining">{balance.earned ? '奖励' : '体验'}剩 {balance.left} 次</span>;
   if (balance.earned) return null;

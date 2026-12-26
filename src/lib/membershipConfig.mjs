@@ -14,9 +14,9 @@ export function isMembershipTestMode() {
 }
 
 export function getMembershipStoreMode() {
+  if (isMembershipTestMode()) return 'local';
   const raw = String(process.env.MEMBERSHIP_STORE || '').trim().toLowerCase();
   if (raw === 'local' || raw === 'supabase') return raw;
-  if (isMembershipTestMode()) return 'local';
   return 'supabase';
 }
 

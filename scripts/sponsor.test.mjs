@@ -176,7 +176,7 @@ test('赞助下单：无需登录，返回二维码；金额/渠道校验有效'
 test('模拟赞助支付：幂等确认，不改变会员身份、积分和流水', async () => {
   await ensureMembershipAccount(sponsorUser);
   const before = await getMembershipStatus(sponsorUser);
-  assert.equal(before.account.pointsBalance, 100);
+  assert.equal(before.account.pointsBalance, 0);
   assert.equal(before.account.isMember, false);
   const beforeLedgerCount = before.ledger.length;
 

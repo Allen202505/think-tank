@@ -55,8 +55,13 @@ export function guardFreeDailyKey(identity, { limit = 40 } = {}) {
   return { ok: true, free: true };
 }
 
+// 服务端内部标记，客户端请求头不能声明自己已付费。
+const meteredRequests = new WeakSet();
+export function markMeteredRequest(request) { meteredRequests.add(request); }
+
 // aiConfig 为空（未带用户 Key）→ 免费调用，计入每日配额；带 Key 不占用。
 export function guardFreeDaily(request, aiConfig, { limit = 40 } = {}) {
+  if (meteredRequests.has(request)) return { ok: true, free: false };
   const hasKey = aiConfig && typeof aiConfig === 'object' && String(aiConfig.apiKey || '').trim();
   if (hasKey) return { ok: true, free: false };
   const ip = getClientIp(request);

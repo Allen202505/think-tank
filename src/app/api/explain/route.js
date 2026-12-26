@@ -1,3 +1,4 @@
+import { withMembershipRoute } from '../../../lib/membershipServer';
 // src/app/api/explain/route.js
 // 小白解释 · 流式接口：边生成边推送（SSE），避免等整段返回
 // 比 /api/chat 轻量：不走快照注入、max_tokens 更小；含 45s 超时 + 首次请求重试
@@ -7,7 +8,7 @@ import { resolveAiConfig } from '../../../lib/llm.js';
 import { isComplianceModeEnabled } from '../../../lib/complianceMode';
 import { COMPLIANCE_AI_RULES } from '../../../lib/compliancePolicy.mjs';
 
-export async function POST(request) {
+async function handlePost(request, refundStream) {
   const complianceMode = isComplianceModeEnabled();
 
   const _rl = rateLimit('explain:' + getClientIp(request), { limit: 60, windowMs: 60000 });
@@ -59,6 +60,7 @@ export async function POST(request) {
           }
         }
         if (!res.ok || !res.body) {
+          await refundStream?.();
           send({ error: `解释服务异常（${res.status}）` });
           controller.close();
           return;
@@ -84,8 +86,10 @@ export async function POST(request) {
             } catch (e) { /* 忽略半行 */ }
           }
         }
+        if (!sentAny) throw new Error('解释内容为空');
         send({ done: true });
       } catch (e) {
+        await refundStream?.();
         send({ error: sentAny ? '解释生成中断，可再次点击重试' : '解释生成失败，请稍后重试', partial: sentAny });
       } finally {
         try { controller.close(); } catch (e) { /* 已关闭 */ }
@@ -102,3 +106,5 @@ export async function POST(request) {
     },
   });
 }
+
+export const POST = withMembershipRoute(handlePost, () => ({ feature: 'explain' }));

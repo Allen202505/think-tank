@@ -39,14 +39,14 @@ export default function MembershipProvider({ children }) {
   const [modalTab, setModalTab] = useState('overview');
   const [paywall, setPaywall] = useState(null);
   const [testUser, setTestUserState] = useState('');
-  const statusRef = useRef(null);
-  useEffect(() => { statusRef.current = status; }, [status]);
+  const revision = useRef(0);
 
   const refreshStatus = useCallback(async () => {
     if (!config.enabled) {
       setStatus({ ok: true, enabled: false });
       return;
     }
+    const requestId = ++revision.current;
     setLoading(true);
     setError('');
     try {
@@ -54,11 +54,11 @@ export default function MembershipProvider({ children }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) throw new Error(data.error || '会员状态加载失败');
 
-      setStatus(data);
+      if (requestId === revision.current) setStatus(data);
     } catch (e) {
-      setError(e?.message || '会员状态加载失败');
+      if (requestId === revision.current) setError(e?.message || '会员状态加载失败');
     } finally {
-      setLoading(false);
+      if (requestId === revision.current) setLoading(false);
     }
   }, [config.enabled]);
 
@@ -77,12 +77,16 @@ export default function MembershipProvider({ children }) {
 
   // 登录态变化 / 切换测试账号 / 开关变化时刷新会员状态
   useEffect(() => {
+    setStatus(null);
     if (authLoading) return;
     refreshStatus();
   }, [authLoading, user?.id, testUser, config.enabled, refreshStatus]);
 
   // 全局事件：积分更新、会员刷新、打开会员弹窗
   useEffect(() => {
+    const onTrial = ({ detail }) => {
+      if (Number.isInteger(detail)) setStatus(prev => ({ ...prev, trialRemaining: detail }));
+    };
     const onPoints = (event) => {
       const pts = event?.detail || {};
       if (typeof pts.balance !== 'number') return;
@@ -106,26 +110,31 @@ export default function MembershipProvider({ children }) {
       setModalOpen(true);
       if (config.enabled) refreshStatus();
     };
+    window.addEventListener('membership-trial', onTrial);
     window.addEventListener('membership-points', onPoints);
     window.addEventListener('membership-refresh', onRefresh);
     window.addEventListener('open-membership', onOpen);
     return () => {
+      window.removeEventListener('membership-trial', onTrial);
       window.removeEventListener('membership-points', onPoints);
       window.removeEventListener('membership-refresh', onRefresh);
       window.removeEventListener('open-membership', onOpen);
     };
   }, [refreshStatus, config.enabled]);
 
-  // 登录用户统一走服务端积分；未登录用户保留 2 次免费体验 + BYOK，不强制引导登录
+  // 免费体验跟随当前浏览器，注册和退出均不重置。服务端复核每个计费请求。
   useEffect(() => {
-    const loggedIn = !!statusRef.current?.user || !!user || !!getTestUser();
-    if (!config.enabled || !loggedIn) {
-      setMembershipGate(null);
-      return undefined;
-    }
-    setMembershipGate(() => true);
+    if (!config.enabled) return;
+    setMembershipGate(() => {
+      if (status?.account?.isMember || status?.trialRemaining !== 0) return true;
+      setPaywall({ code: 'TRIAL_EXHAUSTED' });
+      setModalTab('buy');
+      setModalOpen(true);
+      refreshStatus();
+      return false;
+    });
     return () => setMembershipGate(null);
-  }, [config.enabled, user?.id, testUser, status?.user?.id]);
+  }, [config.enabled, status?.account?.isMember, status?.trialRemaining, refreshStatus]);
 
   const openMembership = useCallback((tab = 'overview', detail = null) => {
     setPaywall(detail?.paywall || detail || null);
@@ -176,9 +185,10 @@ export default function MembershipProvider({ children }) {
     const s = status || {};
     return {
       enabled: config.enabled,
+      preview: config.preview,
       testMode: config.testMode,
       status: s,
-      user: s.user || null,
+      user: config.preview ? user : s.user || null,
       account: s.account || null,
       plans: s.plans || FALLBACK.plans,
       featureCosts: s.featureCosts || FALLBACK.featureCosts,
@@ -200,12 +210,12 @@ export default function MembershipProvider({ children }) {
       logoutTestUser,
       applyInvite,
     };
-  }, [config.enabled, config.testMode, status, loading, error, modalOpen, modalTab, paywall, testUser, refreshStatus, openMembership, closeMembership, loginTestUser, logoutTestUser, applyInvite]);
+  }, [config.enabled, config.testMode, config.preview, user, status, loading, error, modalOpen, modalTab, paywall, testUser, refreshStatus, openMembership, closeMembership, loginTestUser, logoutTestUser, applyInvite]);
 
   return (
     <MembershipContext.Provider value={value}>
       {children}
-      {config.enabled && <MembershipModal />}
+      {(config.enabled || config.preview) && <MembershipModal />}
     </MembershipContext.Provider>
   );
 }

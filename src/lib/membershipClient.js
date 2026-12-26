@@ -88,7 +88,13 @@ export async function membershipFetch(input, init = {}) {
   const nextInit = { ...init, headers };
   const res = await fetch(input, nextInit);
 
-  if (res.status === 401) {
+  if (res.headers.has('X-Member-Balance')) {
+    dispatch('membership-points', { balance: Number(res.headers.get('X-Member-Balance')), member: true });
+  }
+  if (res.headers.has('X-Trial-Remaining') && !String(input).startsWith('/api/membership/')) {
+    dispatch('membership-trial', Number(res.headers.get('X-Trial-Remaining')));
+  }
+  if (res.status === 401 && String(input).startsWith('/api/membership/')) {
     if (clientTestMode) dispatch('open-membership', { tab: 'overview', loginRequired: true });
     else dispatch('open-auth');
   } else if (res.status === 402) {
@@ -97,7 +103,7 @@ export async function membershipFetch(input, init = {}) {
     dispatch('open-membership', { tab: 'buy', paywall: detail || {} });
   }
 
-  if (res.ok) {
+  if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
     try {
       const data = await res.clone().json();
       if (data?.points && typeof data.points.balance === 'number') {

@@ -9,7 +9,6 @@ import StockPoolImportModal from './StockPoolImportModal';
 import AskDrawer from './AskDrawer';
 import useMobileDetail from './useMobileDetail';
 import ModuleHero from './ModuleHero';
-import RewardButton from './RewardButton';
 import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
 import { membershipFetch, newChargeKey } from '../lib/membershipClient';
 import { useAuth } from '../lib/authProvider';
@@ -996,7 +995,6 @@ export default function BreakfastRoundtable({ active = true }) {
               })}
             </div>
           )}
-          {entry.status === 'done' && !(entry.followups || []).some((f) => f.status === 'loading') && <RewardButton />}
         </div>
         )}
         </section>

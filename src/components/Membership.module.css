@@ -371,3 +371,57 @@
   .balanceNum { font-size: 26px; }
   .code { font-size: 18px; }
 }
+
+.contactBox, .codeResult {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-dim);
+  font-size: 14px;
+}
+.contactBox { display: flex; align-items: center; gap: 16px; }
+.contactBox img { width: 132px; height: auto; border-radius: 8px; }
+.codeLine { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.codeLine .input { width: 0; font-size: 16px; flex: 1 1 150px; }
+.codeLine button, .ledgerRow button { width: auto; flex-shrink: 0; }
+.codeLine code, .codeResult code { user-select: all; font-size: 16px; letter-spacing: .04em; }
+.codeResult { margin-top: 12px; }
+.codeResult code { display: block; margin: 12px 0; overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .contactBox { flex-direction: column; text-align: center; gap: 10px; padding: 10px; }
+  .contactBox .codeLine { justify-content: center; }
+  .contactBox img { width: 128px; }
+  .tabs .tab { padding-inline: 7px; }
+}
+.codeImage { position: relative; flex-shrink: 0; }
+.codeImage img { width: 172px; display: block; }
+.codeImage span {
+  position: absolute;
+  inset: 42% 0 auto;
+  padding: 7px 0;
+  background: #622518;
+  color: white;
+  text-align: center;
+  pointer-events: none;
+}
+.contactBox .payNote { font-size: 13px; margin: 8px 0; }
+.contactBox > div:last-child { flex: 1; }
+.contactBox .providerRow { justify-content: center; }
+.sectionDesc { overflow-wrap: anywhere; }
+@media (max-width: 540px) {
+  .codeImage img { width: 154px; }
+}
+
+.quickLogin {
+  margin-left: auto;
+  margin-right: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent-strong);
+  font: 700 13px var(--font-sans);
+  cursor: pointer;
+}
+.quickLogin:hover { background: var(--accent-bg-strong); }
+.statusLeft { min-width: 0; overflow-wrap: anywhere; }

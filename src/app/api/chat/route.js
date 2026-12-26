@@ -34,7 +34,8 @@ async function handlePost(request) {
       if (advice.blocked) return Response.json({ content: [{ text: COMPLIANCE_REFUSAL_MESSAGE }] });
     }
 
-    let messages = Array.isArray(body.messages) ? [...body.messages] : [];
+    if (!Array.isArray(body.messages) || !body.messages.length) return Response.json({ error: '缺少提问内容' }, { status: 400 });
+    let messages = [...body.messages];
     messages = [
       { role: 'system', content: SYSTEM_GUARD },
       ...(complianceMode ? [{ role: 'system', content: COMPLIANCE_AI_RULES }] : []),
@@ -95,7 +96,7 @@ async function handlePost(request) {
 function resolveChatCharge(body) {
   if (!body || !Array.isArray(body.messages) || body.messages.length === 0) return { skip: true };
   const q = String(body.query || body.userQuery || '').trim();
-  if (q && detectDirectAdviceRequest(q).blocked) return { skip: true };
+  if (isComplianceModeEnabled() && q && detectDirectAdviceRequest(q).blocked) return { skip: true };
   const allowed = new Set(['master_pk', 'master_pk_followup', 'master_reply']);
   const feature = allowed.has(body.chargeFeature) ? body.chargeFeature : 'master_pk';
   return { feature, chargeKey: body.chargeKey };

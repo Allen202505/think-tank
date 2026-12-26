@@ -45,7 +45,7 @@ think-tank/
 ## 邮箱验证码和邀请关系
 
 - 生产邮件链路为站点同源代理 → Supabase Auth → Resend SMTP → 收件邮箱。Confirm email 已启用，发送域名为 mail.yieldglide.com。登录模板仅含验证码，注册模板兼容旧密码注册确认链接。邮件凭据不随应用镜像部署。
-- 生产库使用 `supabase/account-invitations.sql` 初始化账号、欢迎流水、关系和仅限 service_role 的初始化函数。三表启用 RLS，邀请人和被邀请人不能相同，invitee_user_id 唯一。即使关闭支付，账号初始化也会写入兼容的欢迎流水，不会自动开通会员。
+- 生产库使用 `supabase/account-invitations.sql` 初始化账号、欢迎流水、关系和仅限 service_role 的初始化函数。三表启用 RLS，邀请人和被邀请人不能相同，invitee_user_id 唯一。账号初始化不再赠分，不自动开通会员。
 
 - `AuthProvider` 通过同源代理调用 Supabase `signInWithOtp` 和 `verifyOtp(type=email)`。验证码只存在输入框和验证请求中。保留旧密码登录。会话变化后在独立 effect 中同步股票池，避免在认证回调锁内发请求。若自动确认仍开启，代理拒绝 OTP 发送。每 IP 每分钟发信 6 次、验证 20 次，另有 Supabase 自身限流。
 - `AuthProvider` 读取 `?invite=` 后移除该参数。匿名访问在 `tt_pending_invite_code` 暂存 8 位十六进制邀请码和 7 天截止时间。验证成功后使用新会话发起绑定，不在一般登录、读取会员状态或刷新时自动绑定。
@@ -67,7 +67,7 @@ think-tank/
 - `src/app/mobile.css` 由首页在原页面和早餐样式后引入。≤900px 由 `.app-main` 一次性预留导航和安全区。全页滚动，弹层单独滚动，支持缩放。支持 CSS scroll timeline 且未设置减少动态时显示顶栏进度线。
 - `MobileShell.js` 的 Map 仅在当前页面内按首页或模块 ID 记录 scrollY。`useMobileDetail.js` 单独记录可见的新闻和股票池列表位置。阅读面板打开时采集当前可见的发言、报告标题，关闭时释放目录引用。字号写入 `thinktank_read_size`，取值 17、19、21，存储不可用时仅在本次页面生效。
 - `MobileDebate.js` 将原有侧栏内容用于原生 dialog。示例只写入输入状态。历史恢复由 `page.js` 从 rounds 和当前成员库组装展示对象，清空旧快照并立即保存当前会话。完成轮次后同步归档，读取历史不重复归档。原有完整版与合规版存储键继续隔离。
-- `FeatureHall` 复用赞助及反馈组件。主工作台隐藏悬浮赞助，结果打赏保留。桌面侧栏继续使用原入口。
+- 手机会员入口由 `MobileShell` 渲染，`FeatureHall` 仅保留反馈。
 
 ## 核心文件说明
 
@@ -456,7 +456,7 @@ Supabase share_results（service_role 写入）
 - `supabase/share_results.sql` / `supabase/schema.sql`：创建 `share_results`，RLS 开启但不向 anon/authenticated 授权；仅 service_role 有 select/insert 权限，避免通过公开 anon key 枚举分享数据。
 - 分享链接是不可变快照：原分析重新生成不会回写旧链接；当前不做撤回、过期、浏览计数和跨设备管理。
 
-## AI 免费体验闸门（2026-10-27）
+## 会员关闭时的 AI 免费体验闸门
 
 ```text
 用户发起 AI 请求
@@ -475,7 +475,7 @@ consumeFree()
 - `FREE_LIMIT = 2`：未配置 Key 的访客有 2 次基础额度，用完后按上述 H5 邀请与设置路径处理。
 - 用户 Key 只保存在浏览器本地，随请求传给服务端即用即弃，不写数据库。
 - 服务端 `guardFreeDaily()` 的按 IP 每日免费总量仍是独立的防滥用兜底，不替代前端每位访客额度。
-- **会员模式优先级更高**：`MembershipProvider` 通过 `setMembershipGate()` 注册闸门后，`ensureAiReady()` 优先执行该闸门，`consumeFree()` 直接放行，由服务端 `withMembershipRoute` 统一按积分扣减；未登录或未启用会员时使用访客额度和 BYOK 逻辑。
+- **会员模式优先级更高**：`MembershipProvider` 通过 `setMembershipGate()` 注册闸门后，`ensureAiReady()` 优先执行该闸门，`consumeFree()` 直接放行，由服务端 `withMembershipRoute` 统一核验年度权益或浏览器次数。
 
 ## 合规模式架构（2026-12-17）
 
@@ -506,80 +506,33 @@ RootLayout（dynamic，读取 isComplianceModeEnabled）
 - SEO 与分享：合规模式 metadata、JSON-LD、sitemap 只保留安全研究能力；`/share/<id>` 返回不合规模式不可用提示并设置 noindex。
 - 小程序边界：`src/app/api/mini/*` 使用独立投教安全策略，不随 Web 开关变更。
 
-## 会员 / 积分 / 支付架构（2026-12-19）
+## 会员与支付架构（2026-12-25）
 
-```text
-MembershipEntry（桌侧栏 / 移动 header）
-    ↓ 点击 / 402 积分不足 / 401 未登录事件
-MembershipProvider（AuthProvider 内）
-    ├─ /api/membership/status（余额、会员、流水、邀请、年度会员方案、功能价格）
-    ├─ membershipFetch（附加 Supabase Bearer 或测试账号 header）
-    │    ├─ 401 → open-auth / 测试模式 open-membership
-    │    ├─ 402 → open-membership（开通页 + 本次所需/当前余额）
-    │    └─ 成功响应 points → 实时更新余额
-    └─ MembershipModal（会员权益 / 开通续费 / 邀请好友 / 积分明细）
-
-服务端 AI 路由
-    ↓ 导出改为 withMembershipRoute(handlePost, resolveCharge)
-    ├─ resolveCharge：根据路由/body 推导 feature 与 chargeKey
-    ├─ getRequestUser：Supabase Bearer 或 MEMBERSHIP_TEST_MODE 下的 x-tt-test-user
-    ├─ consumeMembershipPoints：幂等扣点 / 每日免费 / 会员 BYOK 免扣 / 余额不足 402
-    ├─ handler(request)：原业务逻辑
-    ├─ 非 2xx → refundMembershipPoints（同一 chargeKey 不重复退款）
-    └─ 2xx → 完成邀请奖励、追加 points 字段
-```
-
-- 唯一配置源：`src/lib/membershipPlans.mjs`（年度会员、功能积分、新用户/邀请规则；积分不单独售卖，仅保留一个 98 元/年会员方案）。
-- 存储抽象：`src/lib/membershipStore.js`：测试模式本地 JSON `.data/membership-store.json`（互斥锁保证串行）；生产 Supabase service_role，RPC 原子完成开户、扣点、退款、订单开通、邀请奖励。
-- 支付：`src/lib/paymentProviders.js` 实现微信支付 v3 Native（RSA-SHA256 请求签名、平台证书回调验签、AES-256-GCM 解密）与支付宝当面付（RSA2 预下单签名、异步通知验签）；`/api/membership/pay/wechat/notify` 与 `/api/membership/pay/alipay/notify` 只做验签/金额校验/幂等开通。
-- 测试模式：`MEMBERSHIP_TEST_MODE=1` 强制本地存储并跳过真实支付；`POST /api/membership/orders/[id]/mock-pay` 才可用；生产必须设为 0，并且未配置商户参数时下单会返回 503 `PAYMENT_NOT_CONFIGURED`。
-- 防绕过：会员启用时旧 `/api/compliance/*` 研究接口返回 410；登录用户的收费 AI 路由走统一扣点包装；Master PK/早餐的多步调用共享 `chargeKey` 只扣一次；邀请月度上限在服务端执行。未登录请求不扣积分（保留 2 次免费体验 + BYOK，路由原有 IP/限流仍生效），`MembershipProvider` 仅在登录用户时注册 `membershipGate`。
-- BYOK：年度会员且自带 `aiConfig.apiKey` 时 `freeByok` 不扣积分；已登录非会员即使自带 Key 仍按积分扣减。未登录用户保留完整版 2 次免费体验 + BYOK 路径（不强制登录）。
-- 环境注入：`RootLayout` 读取 `isMembershipEnabled()` / `isMembershipTestMode()` 并注入 `ComplianceModeProvider`，前端不直接读服务端变量；测试模式与生产模式共用同一份构建。
-
-### 会员弹窗交互与登录引导
-
-- `MembershipModal` 打开时保存并把 `html/body` 的 `overflow` 设为 `hidden`，同时补偿滚动条宽度；`.overlay` 与 `.panel` 使用 `overscroll-behavior: contain`，只有弹窗面板内部可滚动；关闭时恢复原样式和背景滚动位置。
-- 会员权益首屏精简为一张年度会员卡 + 四条权益 + 折叠的功能积分表（`details` 默认关闭）；开通页在未登录时不预先展示登录框，支付按钮为“登录并下单”，点击后才出现“下单前请先登录”（测试模式输入测试账号，生产打开 AuthModal）。
-- 登录完成后通过 `pendingCheckout` 自动继续创建订单并展示二维码；不强制登录、不反复引导。
-- `MembershipEntry` 未登录文案为“会员中心 / 查看会员权益与积分方案”；移动端为“★ 会员”。
-
-## 纯赞助架构（2026-12-20 静态个人收款码）
-
-```text
-RootLayout
-    └─ SponsorWidget + SponsorProvider（桌面左侧栏问题反馈入口上方 / H5 入口位于功能首页底部 + 全局赞助弹窗状态）
-          └─ SponsorModal（打开时锁定 html/body 滚动）
-                ├─ 说明文案：运营维护成本 + 感谢用户 + 无对价声明
-                ├─ 支付方式：微信支付 / 支付宝（无需登录）
-                ├─ 微信静态码：public/sponsor-wechat.jpg
-                └─ 支付宝静态码：public/sponsor-alipay.jpg
-```
-
-- 配置源：`src/lib/sponsorPlans.mjs` 定义参考金额 10/30/50/100 元、用途说明、感谢文案、无对价声明和两张收款码路径；前端不调用任何赞助订单接口。
-- 静态收款：`SponsorModal` 根据所选渠道直接展示个人经营收款码；用户扫码后在微信/支付宝付款页手动输入金额，页面不显示“已支付/已到账”，站长自行核对。
-- 资源替换：微信 `public/sponsor-wechat.jpg`、支付宝 `public/sponsor-alipay.jpg`；从用户提供的收款海报裁出二维码主体并保留白色静区，替换文件即可更新。
-- 前端交互：`SponsorProvider` 统一管理一个 `SponsorModal`；`SponsorWidget` 桌面端在左侧栏底部渲染（位于 ContactEntry 上方），H5 入口位于功能首页底部；`RewardButton` 结果打赏入口调用 `openSponsor('reward')`，不重复创建订单/弹窗。`SponsorModal` 打开时将 `body` 设为 fixed 并锁定 `html/body` overflow，关闭恢复原样式和 `scrollY`；移动端弹窗使用底部 sheet 并保持 `scrollWidth <= innerWidth`。
-- 与会员关系：赞助入口挂在根布局，不依赖 `MEMBERSHIP_ENABLED`；不产生会员、积分或积分流水。
-- 预留自动支付：`sponsorServer.js`、`sponsorStore.js`、`supabase/sponsor.sql` 与 `/api/sponsor/orders|pay` 路由保留，未来取得商户号后可切换为订单级动态二维码；当前静态模式不使用 `MEMBERSHIP_TEST_MODE`、商户密钥或 Supabase。
+- 根布局读取 `MEMBERSHIP_ENABLED`，未设置时跟随合规开关。关闭后保留旧模式。无论开关如何，布局和结果都不再挂载赞助组件。保留旧订单接口与资源，独立于会员。
+- `MembershipProvider` 从 `GET /api/membership/status` 获取套餐、可用支付渠道、体验剩余次数和已登录用户的权益及订单。浏览器用随机 HttpOnly Cookie `tt_trial` 标记一年。数据库仅存访客与研究轮次摘要。清除或禁用 Cookie、换浏览器会影响识别，无法限制到自然人。
+- `withMembershipRoute` 统一处理 AI 研究。有效年会员每次扣 10 内部积分，使用自带 Key 或每日首次纳瓦尔问答免扣。未登录、非会员和过期账号走同一浏览器的 `membership_trial`。服务端按功能、轮次与输入摘要去重，圆桌和早餐多步共享标识。行锁保证并发最后一次只放行一个新轮次。首次扣次请求失败时退回，流式解释和大师构建主动报告失败时调用退回函数。试用响应头为 `X-Trial-Remaining`，会员 JSON 响应含 points，流式使用 `X-Member-Balance`。IP 日限额用于免费请求，分钟频控仍适用。
+- 免费耗尽返回 402 TRIAL_EXHAUSTED，年会员次数耗尽返回 402 INSUFFICIENT_POINTS，试用存储不可用返回 503。缓存命中与旧快照不扣次。分享和小程序接口不接入本次变更。
+- 人工开通使用 `POST /api/membership/codes`。正式模式以 Supabase 验证身份和服务端 `MEMBERSHIP_ADMIN_IDS` 判断 list / issue / revoke 权限，测试模式仅 test:admin 管理本地数据。状态接口只返回 manualCodes 和 codeAdmin 标志，不下发名单。未登录 401、越权 403、未开启 404、格式错误 400、无效或重复 409、存储异常 503。
+- 登录后状态接口返回 paymentImages，付款与加好友分步展示，截图仅在微信发送。issue 无需目标账号，list 可按 suffix 过滤。兑换码为 96 位随机数，去除分隔符后以 SHA-256 存储摘要及末四位。membership_codes 保存签发及撤销人、目标 UUID、签发和使用时间。RPC membership_code_action 只授权 service_role，迁移删除旧签名与待兑唯一索引，签发新码时 recipient 为空。兑换时以行锁保证首次领取唯一，写入 recipient。旧绑定码仍验证原领取人并在同一事务调用 membership_complete_order 写入 manual 订单、流水及权益。paid_at 使用人工确认时间，used 是兑换时间，provider_trade_no 是内部记录 ID。测试存储复用本地文件锁和订单逻辑。
+- `MembershipModal` 展示权益。RootLayout 在正式会员关闭时读取 MEMBERSHIP_PREVIEW，通过 ComplianceModeProvider 单独控制入口、方案和邮箱登录。预览使用 AuthProvider 登录状态，不拉取会员账户，不启用会员计费。正式渠道仍区分快捷登录和下单登录，快捷入口清除待下单标志。正式模式展示权益、开通续费和本人最近订单。邮箱注册弹窗与工作区并列，避免被会员面板遮盖。购买时 `POST /api/membership/orders` 必须验证 Supabase 身份，无账号 401，支付未配置 503。仅本地测试模式支持模拟身份及支付。会员中心按订单 ID 轮询，服务端校验归属。
+- `supabase/membership.sql` 可从已有邀请表升级。订单保存账号、订单号、金额（分）、渠道、状态、渠道流水号、付款时间。回调校验渠道签名、商户或应用、订单与金额。事务锁定订单与账户，更新 paid、写流水、从当前有效期或现在顺延 365 天。渠道交易号唯一。关键函数撤销公开角色执行权限。首购与过期重开重新计算可用余额，提前续费保留原余额。无自动扣款。退款状态字段已预留，真实退款和对账未联调。
 
 ## 问题反馈入口与合规总开关（2026-12-20）
 
 ```text
 桌面侧栏底部 app-sidebar-foot
-    ├─ SponsorWidget（赞助本站，位于问题反馈上方）
-    └─ ContactEntry（问题反馈，替换原 MembershipEntry variant="sidebar"）
+    ├─ MembershipEntry（开启会员时显示）
+    └─ ContactEntry（问题反馈）
           ├─ 点击 → createPortal 到 document.body
           ├─ 个人微信二维码：NEXT_PUBLIC_QR_CODE_URL || /my-qr.jpg
           └─ 关闭：按钮 / 点击遮罩 / Esc；支持新窗口打开
 ```
 
-- `ContactEntry` 使用 CSS Module 复用站点暖金/墨色变量；位于 `SponsorWidget` 下方，入口两行文案为「问题反馈」「扫码反馈问题或建议」（副文案 9.5px 防截断）。弹层 z-index 2100，通过 `createPortal` 脱离侧栏 sticky/overflow 堆叠上下文，避免被主内容拦截点击。
-- 这是个人微信问题反馈入口，不是分享或赞助收款入口；分享功能保持下线，赞助二维码仍在左侧栏底部的 `SponsorWidget`。
+- `ContactEntry` 使用 CSS Module 复用站点暖金/墨色变量；位于会员入口下方，入口两行文案为「问题反馈」「扫码反馈问题或建议」（副文案 9.5px 防截断）。弹层 z-index 2100，通过 `createPortal` 脱离侧栏 sticky/overflow 堆叠上下文，避免被主内容拦截点击。
+- 这是个人微信问题反馈入口，不是分享或赞助收款入口；历史分享保持只读。
 - 图片默认读取 `public/my-qr.jpg`，部署时可用构建参数 `NEXT_PUBLIC_QR_CODE_URL` 替换；手机端通过 `FeatureHall` 复用此组件。
 - 合规总开关继续使用服务端环境变量 `COMPLIANCE_MODE`（`0` 完整版、`1` 合规版），前端无控制组件；`src/lib/complianceMode.js` 每次读取服务端变量，根布局和 API 均在请求时按开关切换。同一构建可用不同环境变量启动 3210（合规）/3211（完整版）验证。
 - 线上部署保持 `COMPLIANCE_MODE=0`，未来切换只需改 `/opt/think-tank/.env.production` 并 `docker compose up -d`，无需重新构建。
-- 赞助收款码当前使用 `public/sponsor-wechat.jpg` 与 `public/sponsor-alipay.jpg` 静态图片；微信 Native / 支付宝当面付动态二维码接口保留在 `sponsorServer.js` 作为未来商户模式预留，当前前端未调用。
 
 ## 体验优化与选股池白名单（2026-12-20）
 
@@ -588,7 +541,6 @@ RootLayout
 - 白名单判定：`src/lib/featureAccessPolicy.mjs` 提供默认白名单 `zhh0551@gmail.com`、`FEATURE_WHITELIST_POOL_LEVELS` 环境变量和 `feature_access_whitelist` 数据库邮箱解析；`src/lib/featureAccess.js` 通过 `getRequestUser` 验证 Supabase Bearer 登录态，默认/环境变量命中直接放行，否则查询 Supabase service_role 白名单表（60 秒缓存）。`/api/pools` 仅对 `poolId=pool_cambrian` 且白名单命中的请求附加 `result.levels`，其余请求无 `levels`。
 - 前端选股池：`StockPools` 通过 `membershipAuthHeaders()` 附带登录态请求 `/api/pools`；页面只在 `detail.levels` 存在时渲染四档价位列和移动端详情。寒武纪鱼池跳过 localStorage 行情缓存，登录/退出触发强制重取，防止白名单数据在同一浏览器跨账号复用。
 - `supabase/feature_access.sql` 创建 `feature_access_whitelist` 表并 seed 默认邮箱；RLS 开启，anon/authenticated 无权限，服务端 service_role 可读写。白名单邮箱和价位数据不出现在前端 bundle。
-- 结果打赏：`SponsorProvider` 挂载单一 `SponsorModal`；`RewardButton` 在各大分析结果底部居中渲染（纵向排列：上方「♥ 打赏支持」按钮，下方「如果这个结果对你有帮助」文案）；`mode='reward'` 时弹窗标题为「打赏支持本站」，但收款码、说明和免责声明与赞助入口完全相同。大师PK 用 `resultOutputComplete` 等待流式/逐字输出结束，早餐等待所有 follow-up 结束，纳瓦尔/指数脱水等待 loading 结束，避免内容未出完就展示打赏。
 
 ## 缠中说禅与大师实盘联赛访问控制（2026-12-20）
 

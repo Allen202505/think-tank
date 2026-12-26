@@ -1,9 +1,8 @@
 import './globals.css'
 import ComplianceModeProvider from '../components/ComplianceModeProvider'
 import FeatureAccessProvider from '../components/FeatureAccessProvider'
-import SponsorProvider from '../components/SponsorProvider'
-import SponsorWidget from '../components/SponsorWidget'
 import { isComplianceModeEnabled } from '../lib/complianceMode'
+import { researchOffers } from '../lib/membershipPlans.mjs';
 import { isMembershipEnabled, isMembershipTestMode } from '../lib/membershipConfig'
 
 export const dynamic = 'force-dynamic'
@@ -113,7 +112,7 @@ export default function RootLayout({ children }) {
             url: siteUrl,
             operatingSystem: 'Web',
             description: '提供财经信息整理、数据展示与投资知识学习工具，不提供证券投资咨询',
-            offers: { '@type': 'Offer', price: '0', priceCurrency: 'CNY' },
+            offers: researchOffers(membershipEnabled),
           },
           {
             '@type': 'ItemList',
@@ -150,7 +149,7 @@ export default function RootLayout({ children }) {
             url: siteUrl,
             operatingSystem: 'Web',
             description: 'AI 模拟巴菲特等投资大师进行多角度分析与解读，含纳瓦尔知识学堂的辅助工具',
-            offers: { '@type': 'Offer', price: '0', priceCurrency: 'CNY' },
+            offers: researchOffers(membershipEnabled),
           },
           {
             '@type': 'ItemList',
@@ -187,12 +186,9 @@ export default function RootLayout({ children }) {
         />
       </head>
       <body>
-        <ComplianceModeProvider enabled={complianceMode} membershipEnabled={membershipEnabled} membershipTestMode={membershipTestMode}>
+        <ComplianceModeProvider enabled={complianceMode} membershipEnabled={membershipEnabled} membershipTestMode={membershipTestMode} membershipPreview={!membershipEnabled && process.env.MEMBERSHIP_PREVIEW === '1'}>
           <FeatureAccessProvider>
-            <SponsorProvider>
-              {children}
-              <SponsorWidget />
-            </SponsorProvider>
+            {children}
           </FeatureAccessProvider>
         </ComplianceModeProvider>
       </body>

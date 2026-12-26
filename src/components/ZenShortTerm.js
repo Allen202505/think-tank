@@ -6,9 +6,8 @@ import { ensureAiReady, consumeFree, getAiConfig } from '../lib/aiGate';
 import AskDrawer from './AskDrawer';
 import ModuleHero from './ModuleHero';
 import Dice3D from './Dice3D';
-import RewardButton from './RewardButton';
 import { marketAwareTtlMs } from '../lib/browserCache.mjs';
-import { membershipAuthHeaders } from '../lib/membershipClient';
+import { membershipAuthHeaders, membershipFetch } from '../lib/membershipClient';
 
 const ZEN_MASTER = {
   id: 'zen',
@@ -86,7 +85,7 @@ export default function ZenShortTerm() {
     setResult(null);
     try {
       const headers = await membershipAuthHeaders({ 'Content-Type': 'application/json' });
-      const res = await fetch('/api/zen', {
+      const res = await membershipFetch('/api/zen', {
         method: 'POST',
         headers,
         body: JSON.stringify({ query: q, aiConfig: getAiConfig() }),
@@ -113,7 +112,7 @@ export default function ZenShortTerm() {
     setFuError('');
     try {
       const headers = await membershipAuthHeaders({ 'Content-Type': 'application/json' });
-      const res = await fetch('/api/zen', {
+      const res = await membershipFetch('/api/zen', {
         method: 'POST',
         headers,
         body: JSON.stringify({ query: query.trim(), followUp: qq, prevContent: (result && result.content) || '', aiConfig: getAiConfig() }),
@@ -133,7 +132,7 @@ export default function ZenShortTerm() {
   // 大师PK 同款举手提问：侧边浮层单聊
   const onAskZen = useCallback(async (q, convo) => {
     const headers = await membershipAuthHeaders({ 'Content-Type': 'application/json' });
-    const res = await fetch('/api/zen', {
+    const res = await membershipFetch('/api/zen', {
       method: 'POST',
       headers,
       body: JSON.stringify({ query: query.trim(), followUp: q, prevContent: buildZenContext(result.content, convo), aiConfig: getAiConfig() }),
@@ -210,7 +209,6 @@ export default function ZenShortTerm() {
               <button type="button" className="reply-btn" onClick={() => setAskOpen(true)}>✋ 举手提问</button>
             </div>
           </div>
-          <RewardButton />
         </div>
       )}
 
