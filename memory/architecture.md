@@ -549,3 +549,5 @@ RootLayout（dynamic，读取 isComplianceModeEnabled）
 - 服务端 API：`/api/zen`、`/api/master-league`、`/api/master-league/commentary`（GET）、`/api/master-league/tools` 调用 `canAccessFeatureForRequest` 校验白名单；合规模式优先返回自己的 403 拦截。`MasterLeague`、`ZenShortTerm` 请求带 `membershipAuthHeaders()`，确保服务端能识别登录邮箱。
 - 内部任务：`masterLeagueDecisionJob`、`masterLeagueCommentaryJob`、`/api/master-league/agent` 拉取 `/api/master-league` 时附带 `x-master-league-internal`；生产值来自 `CRON_SECRET`，非生产为 `local`，`/api/master-league` 对内部任务放行，从而不破坏收盘任务。
 - 配置：`supabase/feature_access.sql` 增加 `zen_short`、`master_league` 默认行；`.env.example` / `.env.local` 增加两个服务端白名单变量。合规模式下这两个功能仍对所有账号隐藏并由 API 拦截。
+
+正式站于 2026-12-26 启用 Supabase 人工发码模式。服务端运行时配置管理员 UUID 和两张付款图片，真实到账由管理员核实，兑换成功才写入已支付订单。
