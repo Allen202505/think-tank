@@ -1689,7 +1689,7 @@ curl -s -X POST http://127.0.0.1:3210/api/stock-choke -H 'Content-Type: applicat
   - 旧 `/api/compliance/*` 研究接口在会员启用时返回 410 `LEGACY_ENDPOINT_DISABLED`，避免绕过积分。
   - 支付接口：`GET /api/membership/status`、`POST /api/membership/orders`、`GET /api/membership/orders/[id]`、`POST /api/membership/orders/[id]/mock-pay`（仅测试模式）、`POST /api/membership/pay/wechat/notify`、`POST /api/membership/pay/alipay/notify`、`GET|POST /api/membership/invite`。
   - `paymentProviders.js`：微信支付 v3 Native 请求签名/下单/平台证书验签/AES-256-GCM 解密；支付宝当面付预下单/RSA2 通知验签；未配置商户参数时生产下单返回 503 `PAYMENT_NOT_CONFIGURED`。
-  - 存储：本地 store 使用互斥锁串行写文件；Supabase `supabase/membership.sql` 含四张表、RLS、开户触发器及 `membership_ensure_account` / `membership_consume_points` / `membership_refund_points` / `membership_complete_order` / `membership_complete_referral` 原子 RPC。
+  - 存储：本地 store 使用互斥锁串行写文件；Supabase `supabase/membership.sql` 含账户、订单、积分流水、邀请、试用和兑换码六张表、RLS、开户触发器及 `membership_ensure_account` / `membership_consume_points` / `membership_refund_points` / `membership_complete_order` / `membership_complete_referral` 原子 RPC。
 
 ### 回归用例
 
@@ -2128,9 +2128,16 @@ PORT=3465 node scripts/membership-codes-smoke.mjs
 - [x] P0 G-01～06、G-08～14。生产构建、192 项测试和第 46、47 节的桌面及 H5 脚本通过。开发实例检查快照原文、noindex、字段隔离、无效 ID 404、多字段超限 400，禁用数据库的生产构建返回 503。同一 IP 交替 40 次参数错误后第 41 次返回 429。
 - [x] P0 MB-25。390 和 1440px 会员首屏快捷登录、关闭与再次打开、模拟邮箱验证后入口隐藏、不下单、原购买路径仅确认登录后下单。新增覆盖在 `scripts/membership-smoke.mjs`，正式模式命令沿用第 46 节，预览模式命令如下。
 - [x] P0 MB-26。第 47 节的发码、核销、订单刷新通过。预览开启且正式会员关闭时，`PORT=3464 node scripts/h5-smoke.mjs` 与 `PORT=3464 node scripts/h5-trial-smoke.mjs` 验证原有免费体验、邀请和缓存逻辑。
-- [ ] P1。真实邮件收发、正式会员迁移、收款和发码。正式收费尚未启用。
+- [ ] P1。真实邮件收发、收款和发码。正式会员迁移见第 49 节。正式收费尚未启用。
 
 ```sh
 MEMBERSHIP_ENABLED=0 MEMBERSHIP_PREVIEW=1 MEMBERSHIP_TEST_MODE=0 npx next start -H 127.0.0.1 -p 3466
 MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 ```
+
+## 49. 正式库迁移与权限（2026-12-26）
+
+- [x] P0 MB-27。正式库六张会员表开启 RLS，注册触发函数撤销公开调用，服务端可经 REST 读取订单和试用表。旧表升级和重复迁移在 PGlite 通过。撤码测试按签发返回的 ID 选码，避免同一时刻多条记录排序不定。
+- [x] P0 MB-28。正式库以 service_role 在异常回滚子事务中预占 10 次，第 11 次拒绝，退款恢复 1 次。撤销后不可兑，两个不同码各兑换一次，跨账号重兑失败。两笔 9800 分订单为 paid，余额 2400，到期日顺延共 730 天。回滚后订单、试用、兑换码均 0，会员账户和积分流水各 2。
+- [x] 本次重跑 `npm test`，192 项通过。网站仍为第 48 节已回归版本，本次仅变更 SQL 和文档。
+- [ ] P1。确认管理员、收款码和服务资质后，在正式页面核验真实收款、核账、发码和开通。

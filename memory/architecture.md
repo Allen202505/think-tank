@@ -515,7 +515,7 @@ RootLayout（dynamic，读取 isComplianceModeEnabled）
 - 人工开通使用 `POST /api/membership/codes`。正式模式以 Supabase 验证身份和服务端 `MEMBERSHIP_ADMIN_IDS` 判断 list / issue / revoke 权限，测试模式仅 test:admin 管理本地数据。状态接口只返回 manualCodes 和 codeAdmin 标志，不下发名单。未登录 401、越权 403、未开启 404、格式错误 400、无效或重复 409、存储异常 503。
 - 登录后状态接口返回 paymentImages，付款与加好友分步展示，截图仅在微信发送。issue 无需目标账号，list 可按 suffix 过滤。兑换码为 96 位随机数，去除分隔符后以 SHA-256 存储摘要及末四位。membership_codes 保存签发及撤销人、目标 UUID、签发和使用时间。RPC membership_code_action 只授权 service_role，迁移删除旧签名与待兑唯一索引，签发新码时 recipient 为空。兑换时以行锁保证首次领取唯一，写入 recipient。旧绑定码仍验证原领取人并在同一事务调用 membership_complete_order 写入 manual 订单、流水及权益。paid_at 使用人工确认时间，used 是兑换时间，provider_trade_no 是内部记录 ID。测试存储复用本地文件锁和订单逻辑。
 - `MembershipModal` 展示权益。RootLayout 在正式会员关闭时读取 MEMBERSHIP_PREVIEW，通过 ComplianceModeProvider 单独控制入口、方案和邮箱登录。预览使用 AuthProvider 登录状态，不拉取会员账户，不启用会员计费。正式渠道仍区分快捷登录和下单登录，快捷入口清除待下单标志。正式模式展示权益、开通续费和本人最近订单。邮箱注册弹窗与工作区并列，避免被会员面板遮盖。购买时 `POST /api/membership/orders` 必须验证 Supabase 身份，无账号 401，支付未配置 503。仅本地测试模式支持模拟身份及支付。会员中心按订单 ID 轮询，服务端校验归属。
-- `supabase/membership.sql` 可从已有邀请表升级。订单保存账号、订单号、金额（分）、渠道、状态、渠道流水号、付款时间。回调校验渠道签名、商户或应用、订单与金额。事务锁定订单与账户，更新 paid、写流水、从当前有效期或现在顺延 365 天。渠道交易号唯一。关键函数撤销公开角色执行权限。首购与过期重开重新计算可用余额，提前续费保留原余额。无自动扣款。退款状态字段已预留，真实退款和对账未联调。
+- `supabase/membership.sql` 可从已有邀请表升级。订单保存账号、订单号、金额（分）、渠道、状态、渠道流水号、付款时间。回调校验渠道签名、商户或应用、订单与金额。事务锁定订单与账户，更新 paid、写流水、从当前有效期或现在顺延 365 天。渠道交易号唯一。关键函数撤销公开角色执行权限。注册触发函数对 supabase_auth_admin 授权，匿名和登录角色均不可直接调用。试用和兑换码表仅由服务端访问。首购与过期重开重新计算可用余额，提前续费保留原余额。无自动扣款。退款状态字段已预留，真实退款和对账未联调。
 
 ## 问题反馈入口与合规总开关（2026-12-20）
 
