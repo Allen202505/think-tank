@@ -2146,3 +2146,8 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 
 - [x] P0 MB-29。公网 status 返回正式人工模式、9800 分和新浏览器剩余 10 次。未登录查询发码记录要求登录。微信、支付宝和好友码图片与仓库一致。390 和 1440px 打开会员中心、打开和关闭登录框通过，未触发下单。
 - [ ] P1。真实收款、管理员实发和用户核销。发码前须核实到账并排除重复交易。
+
+## 51. 搜索收录核查（2026-12-26）
+
+- [x] robots.txt 返回 200，通用规则允许首页，声明 https://yieldglide.com/sitemap.xml 。Search Console 历史邮件确认过搜索点击。
+- [ ] P1。核对 Search Console 当前首页网址检查和已编入索引数量，复测首页及 sitemap.xml 可达性。本次连接超时，历史点击无法证明当前每个页面都在索引中。
