@@ -2205,6 +2205,7 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] 再次自动部署（96e589c）后生产 history 仍返回 1 条齐翔腾达，证明 `company_research_cache` 命名卷跨重建保留。
 - [ ] 未核实匿名首次生成是否扣试用次数、会员扣费/积分和缓存命中不扣费；下次生产匿名请求再对响应头和账户流水。
 - [x] 已在 Chrome 登录的 chatgpt.com/scheduled 暂停旧任务「更新大师吵股并生成知乎文章 · 每天 8:00」，页面显示「自动化任务已成功暂停」，已开启为空；DSH 08:30 任务 active。待明天验证 08:30 实际发布与回执。
+- [x] 补生成生产 000928 的 v3 分析（47.6 秒），并在已发布的中钢国际知乎文章编辑页把旧 dashi-research 链接改成 `?tab=toolbox&tool=company-research&symbol=000928`，更新后文章页验证只有 yieldglide 链接；history 变 2 条。没有另外发新文章。
 
 ### 53.3 公司深度调研 v3 本地验证（2026-12-28）
 
