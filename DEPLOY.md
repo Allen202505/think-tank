@@ -260,4 +260,4 @@ Nginx 站点配置中的 `/__stats/` 区块与 `access_log` 已按上述路径�
 
 ## 公司深度调研 v3 · 上线核验
 
-部署后访问 /?tab=toolbox&tool=company-research，匿名输入 002408 检查十步结果、来源链接和展开详情。第二次请求应 `cached:true`，7 天后或新财报/重大公告后失效。服务端需要可写 `.data/`（缓存 `company-research-cache.json`）；容器重建会清空此缓存，跨容器持久化尚需换数据库。确认 `/research/002408-20261228.html` 307 到 `symbol=002408`、sitemap 为 symbol URL，合规模式接口/旧路径仍为 404。知乎稿必须链接主站 symbol 地址。
+部署后访问 /?tab=toolbox&tool=company-research，匿名输入 002408 检查十步结果、来源链接和展开详情。第二次请求应 `cached:true`，7 天后或新财报/重大公告后失效。docker-compose 会把命名卷 `company_research_cache` 挂到 /app/data，环境变量 `COMPANY_RESEARCH_CACHE_FILE=/app/data/company-research-cache.json`，重建容器仍保留缓存；本地默认 `.data/company-research-cache.json`。确认 `/research/002408-20261228.html` 307 到 `symbol=002408`、sitemap 为 symbol URL，合规模式接口/旧路径仍为 404。知乎稿必须链接主站 symbol 地址。

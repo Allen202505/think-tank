@@ -4,7 +4,7 @@
 
 按 v3 需求把 CompanyResearch 重写为站内分析器：输入 A 股名称/代码，POST /api/company-research/analyze；服务端先核对股票与最新财报，再查 .data/company-research-cache.json 的跨用户共享缓存。有效缓存直接返回，未命中才取行情/财务快照调模型，经十步结构校验后写回；7 天硬过期，latestReportDate 变化或出现新的重大公告时失效。缓存最多 60 只股票，同进程并发共享生成；历史分析走 GET /api/company-research/history。新 UI 用主站 ModuleHero、fnd-layout、mg-btn、mg-card、Dice3D 和主题变量：每步默认结论、方法、图示，details 默认折叠，来源常驻；旧 /research 链接改为 symbol 深链，sitemap 改为 symbol URL。新增 company_research 计费项（10 积分，命中缓存不计费）。
 
-验证：npm test 209/209，npm run build 成功。本地 002408 首次生成 29.1 秒，再次请求 cached:true 0.27 秒；600519 也生成并通过校验。390/1440 与白底/夜间本地截图检查。知乎实际发布授权未接入，生产未部署。
+验证：npm test 209/209，npm run build 成功。本地 002408 首次生成 29.1 秒，再次请求 cached:true 0.27 秒；600519 也生成并通过校验。390/1440 与白底/夜间本地截图检查。Docker Compose 新增 company_research_cache 命名卷 /app/data 和 COMPANY_RESEARCH_CACHE_FILE，容器重建仍保留历史；本地默认 .data。知乎实际发布授权未接入，生产未部署。
 
 ## 2026-12-28 · 公司深度调研 v3 需求确认
 

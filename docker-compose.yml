@@ -18,5 +18,11 @@ services:
       - "127.0.0.1:3000:3000"
     environment:
       MEMBERSHIP_PREVIEW: ${MEMBERSHIP_PREVIEW:-1}
+      COMPANY_RESEARCH_CACHE_FILE: /app/data/company-research-cache.json
+    volumes:
+      - company_research_cache:/app/data
     env_file:
       - .env.production
+
+volumes:
+  company_research_cache:
