@@ -585,5 +585,7 @@ $$;
 revoke execute on function public.membership_code_action(text,uuid,uuid,text,text,integer,integer) from public,anon,authenticated;
 grant execute on function public.membership_code_action(text,uuid,uuid,text,text,integer,integer) to service_role;
 
+revoke execute on function public.membership_handle_new_user() from public, anon, authenticated;
+grant execute on function public.membership_handle_new_user() to supabase_auth_admin;
 notify pgrst, 'reload schema';
 commit;

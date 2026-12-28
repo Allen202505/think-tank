@@ -1,14 +1,10 @@
 # 系统架构
 
-## 2026-12-28 · 公司深研备用目录
+## 公司深度调研 · 二版
 
-主站读取独立站失败时，src/research/source.mjs 改读 GitHub research-feed 分支的 feed/index.html 和固定版本。沿用相同解析和来源限制。响应 X-Research-Via 区分 site、github 和 local。两站都失败才显示本地存档。目录明确移除时返回 404。撤稿需同步处理两个来源和本地版本。
+ToolboxTabs / mobileCatalog → page.js → CompanyResearch → GET /api/company-research?report=六位代码-八位日期。数据仅在服务端加载。/research/index.html 和旧版本路径用相对 307 指向 /?tab=toolbox&tool=company-research，浏览器保留旧片段；齐翔的 note-N 映射至对应章节，其余历史页保留原编号。非合规 sitemap 收录功能箱地址和每个固定报告 URL。
 
-## 公司深研读链路
-
-SidebarNav / FeatureHall → /research/index.html → src/app/research/[file]/route.js → src/research/render.mjs。固定上游 https://dashi-research.woollyalbum256.chatgpt.site ，读取根页目录和 /六位代码-八位日期，避免 .html 重定向。每次请求上游超时 5.5 秒，Next 数据缓存 180 秒，正常页面浏览器缓存 60 秒。主站不接受用户提供的上游地址。只从目录选取版本，校验标题、版本、正文标签与引用域名，使用本站模板与分享地址。源模板改动需同步适配。首批正文匹配时使用附两张复算表的本地版本。
-
-响应 X-Research-Source 为 catalogue 表示已解析目录，可能有缓存。异常时 archive 明示本地存档，未收录的离线版本返回 503。目录明确缺失或路径非法为 404。撤稿务必同步清除本地存档、测试引用和缓存，避免断网回退旧稿。无数据库写入、用户凭据或发帖接口。
+src/research/source.mjs 并行读取独立站和 GitHub research-feed/feed 的 catalog.json，优先结构化目录，同格式优先原站。首个有效目录决定收录，当前版本 JSON 校验失败则试另一份。旧站可由 legacy.mjs 提取文本、表格和白名单链接，绝不注入 HTML。服务端每次请求超时 3.2 秒，缓存 180 秒。双源断连回退 archive.json 和本地齐翔版本，未知版本返回 503，明确移除返回 404。齐翔首个版本保留同日旧速览供对比。撤稿须同步各目录、缓存与本地档案。X-Research-Via 取 site、github、edition 或 archive。
 
 ## 整体架构图
 
@@ -525,7 +521,7 @@ RootLayout（dynamic，读取 isComplianceModeEnabled）
 - 人工开通使用 `POST /api/membership/codes`。正式模式以 Supabase 验证身份和服务端 `MEMBERSHIP_ADMIN_IDS` 判断 list / issue / revoke 权限，测试模式仅 test:admin 管理本地数据。状态接口只返回 manualCodes 和 codeAdmin 标志，不下发名单。未登录 401、越权 403、未开启 404、格式错误 400、无效或重复 409、存储异常 503。
 - 登录后状态接口返回 paymentImages，付款与加好友分步展示，截图仅在微信发送。issue 无需目标账号，list 可按 suffix 过滤。兑换码为 96 位随机数，去除分隔符后以 SHA-256 存储摘要及末四位。membership_codes 保存签发及撤销人、目标 UUID、签发和使用时间。RPC membership_code_action 只授权 service_role，迁移删除旧签名与待兑唯一索引，签发新码时 recipient 为空。兑换时以行锁保证首次领取唯一，写入 recipient。旧绑定码仍验证原领取人并在同一事务调用 membership_complete_order 写入 manual 订单、流水及权益。paid_at 使用人工确认时间，used 是兑换时间，provider_trade_no 是内部记录 ID。测试存储复用本地文件锁和订单逻辑。
 - `MembershipModal` 展示权益。RootLayout 在正式会员关闭时读取 MEMBERSHIP_PREVIEW，通过 ComplianceModeProvider 单独控制入口、方案和邮箱登录。预览使用 AuthProvider 登录状态，不拉取会员账户，不启用会员计费。正式渠道仍区分快捷登录和下单登录，快捷入口清除待下单标志。正式模式展示权益、开通续费和本人最近订单。邮箱注册弹窗与工作区并列，避免被会员面板遮盖。购买时 `POST /api/membership/orders` 必须验证 Supabase 身份，无账号 401，支付未配置 503。仅本地测试模式支持模拟身份及支付。会员中心按订单 ID 轮询，服务端校验归属。
-- `supabase/membership.sql` 可从已有邀请表升级。订单保存账号、订单号、金额（分）、渠道、状态、渠道流水号、付款时间。回调校验渠道签名、商户或应用、订单与金额。事务锁定订单与账户，更新 paid、写流水、从当前有效期或现在顺延 365 天。渠道交易号唯一。关键函数撤销公开角色执行权限。首购与过期重开重新计算可用余额，提前续费保留原余额。无自动扣款。退款状态字段已预留，真实退款和对账未联调。
+- `supabase/membership.sql` 可从已有邀请表升级。订单保存账号、订单号、金额（分）、渠道、状态、渠道流水号、付款时间。回调校验渠道签名、商户或应用、订单与金额。事务锁定订单与账户，更新 paid、写流水、从当前有效期或现在顺延 365 天。渠道交易号唯一。关键函数撤销公开角色执行权限。注册触发函数对 supabase_auth_admin 授权，匿名和登录角色均不可直接调用。试用和兑换码表仅由服务端访问。首购与过期重开重新计算可用余额，提前续费保留原余额。无自动扣款。退款状态字段已预留，真实退款和对账未联调。
 
 ## 问题反馈入口与合规总开关（2026-12-20）
 
@@ -559,3 +555,5 @@ RootLayout（dynamic，读取 isComplianceModeEnabled）
 - 服务端 API：`/api/zen`、`/api/master-league`、`/api/master-league/commentary`（GET）、`/api/master-league/tools` 调用 `canAccessFeatureForRequest` 校验白名单；合规模式优先返回自己的 403 拦截。`MasterLeague`、`ZenShortTerm` 请求带 `membershipAuthHeaders()`，确保服务端能识别登录邮箱。
 - 内部任务：`masterLeagueDecisionJob`、`masterLeagueCommentaryJob`、`/api/master-league/agent` 拉取 `/api/master-league` 时附带 `x-master-league-internal`；生产值来自 `CRON_SECRET`，非生产为 `local`，`/api/master-league` 对内部任务放行，从而不破坏收盘任务。
 - 配置：`supabase/feature_access.sql` 增加 `zen_short`、`master_league` 默认行；`.env.example` / `.env.local` 增加两个服务端白名单变量。合规模式下这两个功能仍对所有账号隐藏并由 API 拦截。
+
+正式站于 2026-12-26 启用 Supabase 人工发码模式。服务端运行时配置管理员 UUID 和两张付款图片，真实到账由管理员核实，兑换成功才写入已支付订单。

@@ -1689,7 +1689,7 @@ curl -s -X POST http://127.0.0.1:3210/api/stock-choke -H 'Content-Type: applicat
   - 旧 `/api/compliance/*` 研究接口在会员启用时返回 410 `LEGACY_ENDPOINT_DISABLED`，避免绕过积分。
   - 支付接口：`GET /api/membership/status`、`POST /api/membership/orders`、`GET /api/membership/orders/[id]`、`POST /api/membership/orders/[id]/mock-pay`（仅测试模式）、`POST /api/membership/pay/wechat/notify`、`POST /api/membership/pay/alipay/notify`、`GET|POST /api/membership/invite`。
   - `paymentProviders.js`：微信支付 v3 Native 请求签名/下单/平台证书验签/AES-256-GCM 解密；支付宝当面付预下单/RSA2 通知验签；未配置商户参数时生产下单返回 503 `PAYMENT_NOT_CONFIGURED`。
-  - 存储：本地 store 使用互斥锁串行写文件；Supabase `supabase/membership.sql` 含四张表、RLS、开户触发器及 `membership_ensure_account` / `membership_consume_points` / `membership_refund_points` / `membership_complete_order` / `membership_complete_referral` 原子 RPC。
+  - 存储：本地 store 使用互斥锁串行写文件；Supabase `supabase/membership.sql` 含账户、订单、积分流水、邀请、试用和兑换码六张表、RLS、开户触发器及 `membership_ensure_account` / `membership_consume_points` / `membership_refund_points` / `membership_complete_order` / `membership_complete_referral` 原子 RPC。
 
 ### 回归用例
 
@@ -2128,7 +2128,7 @@ PORT=3465 node scripts/membership-codes-smoke.mjs
 - [x] P0 G-01～06、G-08～14。生产构建、192 项测试和第 46、47 节的桌面及 H5 脚本通过。开发实例检查快照原文、noindex、字段隔离、无效 ID 404、多字段超限 400，禁用数据库的生产构建返回 503。同一 IP 交替 40 次参数错误后第 41 次返回 429。
 - [x] P0 MB-25。390 和 1440px 会员首屏快捷登录、关闭与再次打开、模拟邮箱验证后入口隐藏、不下单、原购买路径仅确认登录后下单。新增覆盖在 `scripts/membership-smoke.mjs`，正式模式命令沿用第 46 节，预览模式命令如下。
 - [x] P0 MB-26。第 47 节的发码、核销、订单刷新通过。预览开启且正式会员关闭时，`PORT=3464 node scripts/h5-smoke.mjs` 与 `PORT=3464 node scripts/h5-trial-smoke.mjs` 验证原有免费体验、邀请和缓存逻辑。
-- [ ] P1。真实邮件收发、正式会员迁移、收款和发码。正式收费尚未启用。
+- [ ] P1。真实邮件收发、收款和发码。正式会员迁移见第 50 节。正式收费尚未启用。
 
 ```sh
 MEMBERSHIP_ENABLED=0 MEMBERSHIP_PREVIEW=1 MEMBERSHIP_TEST_MODE=0 npx next start -H 127.0.0.1 -p 3466
@@ -2144,3 +2144,40 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [ ] P1：微信内分享、原生分享取消及真实跨日缓存刷新。会员、支付与邮件的全站人工回归本轮未执行。
 - [x] 备用目录 P0：npm test 200/200，模拟独立站断连，公开备用目录及三篇详情均可解析并包含底稿。双源失败和撤稿用例通过。本地合规模式返回 404。
 - [ ] 生产复核 X-Research-Via 与 X-Research-Source，次日新稿对照原站、备用目录、主站与知乎回执。
+
+### 49.1 首版审阅待整改（2026-12-28）
+
+- [ ] P0：研究页放弃独立模板，改为功能箱 company-research Tab 内的组件，使用站点主题变量、ModuleHero 和响应式布局。
+- [ ] P0：删除 SidebarNav 与 FeatureHall 的临时入口（含空查询 `includes('')` 会常显的问题）；加入 TOOLBOX_TAB_IDS、ToolboxTabs、Icons、messages、page.js、mobileCatalog，并同步 toolbox-tabs 与 mobile-catalog 测试。Tab 文案为「公司深度调研」，不进入合规安全白名单。
+- [ ] P0：把 1.2k 汉字的速览改成结构化长文档，参考 65 页样本的 10 章 4 附录、七问、数据表与编号来源；用文档校验替代「正好 10 个 details、2 张表」的硬约束，并同步修改 memory/zhihu-content.md 的日更规则。
+- [ ] P1：旧 /research/<code>-<date>.html 固定链接的兼容跳转、sitemap、分享链接和阅读进度。
+
+## 50. 正式库迁移与权限（2026-12-26）
+
+- [x] P0 MB-27。正式库六张会员表开启 RLS，注册触发函数撤销公开调用，服务端可经 REST 读取订单和试用表。旧表升级和重复迁移在 PGlite 通过。撤码测试按签发返回的 ID 选码，避免同一时刻多条记录排序不定。
+- [x] P0 MB-28。正式库以 service_role 在异常回滚子事务中预占 10 次，第 11 次拒绝，退款恢复 1 次。撤销后不可兑，两个不同码各兑换一次，跨账号重兑失败。两笔 9800 分订单为 paid，余额 2400，到期日顺延共 730 天。回滚后订单、试用、兑换码均 0，会员账户和积分流水各 2。
+- [x] 本次重跑 `npm test`，192 项通过。网站仍为第 48 节已回归版本，本次仅变更 SQL 和文档。
+- [ ] P1。确认管理员、收款码和服务资质后，在正式页面核验真实收款、核账、发码和开通。
+
+## 51. 正式收费切换（2026-12-26）
+
+- [x] P0 MB-29。公网 status 返回正式人工模式、9800 分和新浏览器剩余 10 次。未登录查询发码记录要求登录。微信、支付宝和好友码图片与仓库一致。390 和 1440px 打开会员中心、打开和关闭登录框通过，未触发下单。
+- [ ] P1。真实收款、管理员实发和用户核销。发码前须核实到账并排除重复交易。
+
+## 52. 搜索收录核查（2026-12-26）
+
+- [x] robots.txt 返回 200，通用规则允许首页，声明 https://yieldglide.com/sitemap.xml 。Search Console 历史邮件确认过搜索点击。
+- [ ] P1。核对 Search Console 当前首页网址检查和已编入索引数量，复测首页及 sitemap.xml 可达性。本次连接超时，历史点击无法证明当前每个页面都在索引中。
+
+## 53. 公司深度调研二版（已授权上线，保留验收清单）
+
+保留第 49.1 节未验收项。开发验证与产品验收分开记录，以下清单待评审人复核。
+
+- [ ] P0 基线 b93fd96 的三个历史提交、会员文档和审阅记录保留。核对分支相对基线的 diff。
+- [ ] P0 执行 npm test、npm run build。定向运行 node --test scripts/research.test.mjs scripts/toolbox-tabs.test.mjs scripts/mobile-catalog.test.mjs。
+- [ ] P0 桌面唯一 Tab、手机目录搜索与常用，检查 390/1440 白底、暖纸、夜间。合规模式入口、旧路径、接口及 sitemap 均不泄露内容。
+- [ ] P0 齐翔全文检查七问、分部口径、单位经济、同行和数据缺口、编号引用、风险证伪与复算附录。历史稿不得误标全文。
+- [ ] P1 检查目录跟随、刷新返回、收展、旧锚点、版本对照、分享及手动复制降级。微信原生分享、实机和生产缓存仍待验证。
+- [ ] P1 下次日更核验结构化目录、正文镜像、主站最终页和知乎回执。不得为了测试人工触发重复发文。
+
+本地开发记录：204 项测试无失败，生产构建重试完成。Chromium 本地生产服务做六组视口与主题检查。脚本和截图随交接包提供。未重测付费、真实邮件或全站全部人工用例。未上线。

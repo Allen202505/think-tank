@@ -54,7 +54,7 @@ export const messages = {
     tabsRadar: '跟踪大师动态',
     tabsNaval: '纳瓦尔知识学堂',
     tabsFundamental: '鱼大基础面研究',
-    tabsResearch: '公司深研',
+    tabsResearch: '公司深度调研',
     tabsIndustryCycle: '行业周期分析',
     tabsIndexDewater: '上证指数脱水',
     tabsStrategyGallery: '选股策略大赏',
