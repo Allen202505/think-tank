@@ -139,7 +139,7 @@ ${JSON.stringify(skeleton, null, 2)}
 3. 至少 7 步要有可视化 visual。优先用 bar / line / range；没有可比数字时用 matrix（判据表）或 flow（产业链/传导链）。visual 的数据必须来自资料区，不能为了画图编数字。
 4. details 用 1～4 个 block，只放展开后才需要看的表、口径、算法或反证。block 只允许 paragraph / list / table / callout。整步 details 控制在 400～900 字，不要把结论重复一遍。
 5. grade 只能是「第一档」「第二档」「第三档」：第一档=公告直接披露；第二档=根据披露数据复算或解释；第三档=情景或推断。
-6. conclusion、summary、companyType、coreVariable、cycleStage 必填。metrics 2～4 个最关键数字。risks、falsifiers、nextChecks 各 2～4 条，具体到可验证的信号。
+6. conclusion、summary、companyType、coreVariable、cycleStage 必填。metrics 2～4 个最关键数字；value 只放短数字或区间（如「240.3亿」「4.92% / 0.18%」），报告期、同比和口径写进 note，不要把一整句话塞进 value。risks、falsifiers、nextChecks 各 2～4 条，具体到可验证的信号。
 7. 数字口径要写清楚：金额单位、报告期、同比/环比、合并/分部。不能用「大幅增长」「比较稳定」代替数字；没有数字时写待验证。
 8. ${visualExamples}
 9. 不要输出 sources、schemaVersion、frameworkVersion、symbol、exchange、name、asOf、latestReportDate、latestReportName、generatedAt、expiresAt、disclaimer，这些由服务端补齐。不要输出任何 URL。`;

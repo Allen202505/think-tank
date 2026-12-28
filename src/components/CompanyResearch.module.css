@@ -100,16 +100,16 @@
   margin: 0;
   color: var(--text);
   font-family: var(--font-serif);
-  font-size: clamp(28px, 3vw, 42px);
-  letter-spacing: -0.02em;
-  line-height: 1.25;
+  font-size: clamp(24px, 2.3vw, 32px);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
 }
 
 .titleRow h2 small {
   margin-left: 5px;
   color: var(--text-muted);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
 }
@@ -128,8 +128,9 @@
   margin: 20px 0 0;
   color: var(--text);
   font-family: var(--font-serif);
-  font-size: clamp(20px, 2vw, 27px);
-  line-height: 1.55;
+  font-size: clamp(17px, 1.5vw, 21px);
+  font-weight: 600;
+  line-height: 1.65;
   text-wrap: balance;
 }
 
@@ -203,10 +204,10 @@
 
 .metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
   margin-top: 16px;
-  padding-top: 16px;
+  padding-top: 14px;
   border-top: 1px solid var(--border-subtle);
 }
 
@@ -214,26 +215,45 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
+  gap: 4px;
   min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-input);
 }
 
-.metrics strong {
+.metricLabel {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.metricValue {
+  display: block;
   color: var(--accent-strong);
   font-family: var(--font-serif);
-  font-size: clamp(22px, 2.2vw, 30px);
+  font-size: clamp(19px, 1.6vw, 24px);
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.metrics span {
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.6;
+.metricValue em {
+  display: block;
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 500;
+  line-height: 1.5;
 }
 
-.metrics small {
+.metricNote {
+  display: block;
   color: var(--text-muted);
   font-size: 11px;
   line-height: 1.5;
@@ -967,11 +987,11 @@
   }
 
   .titleRow h2 {
-    font-size: 31px;
+    font-size: 26px;
   }
 
   .conclusion {
-    font-size: 21px;
+    font-size: 17px;
   }
 
   .stepNav {

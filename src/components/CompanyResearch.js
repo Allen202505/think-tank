@@ -40,6 +40,17 @@ function fmtNumber(value) {
   return abs >= 1000 ? value.toLocaleString('zh-CN', { maximumFractionDigits: 0 }) : value.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
 }
 
+// 模型有时把「报告期、同比」一起塞进 value（如 240.3亿（2026三季报，同比+31.94%））。
+// 展示时拆成主数字和小字说明，保持关键数字卡片的高度一致。
+function splitMetricValue(value) {
+  const raw = String(value || '').trim();
+  const bracket = raw.match(/^(.{1,28}?)[（(]([^）)]+)[）)]\s*$/);
+  if (bracket) return { lead: bracket[1].trim(), rest: bracket[2].trim() };
+  const comma = raw.search(/[，,]/);
+  if (comma > 0 && comma <= 28) return { lead: raw.slice(0, comma).trim(), rest: raw.slice(comma + 1).trim() };
+  return { lead: raw, rest: '' };
+}
+
 function Refs({ ids, sources }) {
   return (
     <span className={s.refs}>
@@ -287,6 +298,7 @@ function LongformView({ analysis }) {
             <h4>怎么判断</h4>
             <ol>{step.method.map((x, j) => <li key={j}>{x}</li>)}</ol>
           </div>
+          <Visual visual={step.visual} />
           <div className={s.longDetailBody}>
             {step.details.map((block, j) => <DetailBlock key={j} block={block} />)}
           </div>
@@ -333,14 +345,20 @@ function AnalysisView({ analysis, stale, cached, onRefresh, loading, longForm, o
           <div><dt>周期位置</dt><dd>{analysis.cycleStage}</dd></div>
         </dl>
         <div className={s.metrics}>
-          {analysis.metrics.map((metric, i) => (
-            <div key={i}>
-              <strong>{metric.value}</strong>
-              <span>{metric.label}</span>
-              {metric.note ? <small>{metric.note}</small> : null}
-              <Refs ids={metric.refs} sources={analysis.sources} />
-            </div>
-          ))}
+          {analysis.metrics.map((metric, i) => {
+            const parts = splitMetricValue(metric.value);
+            return (
+              <div key={i} className={s.metric}>
+                <span className={s.metricLabel}>{metric.label}</span>
+                <strong className={s.metricValue}>
+                  {parts.lead}
+                  {parts.rest ? <em>{parts.rest}</em> : null}
+                </strong>
+                {metric.note ? <small className={s.metricNote}>{metric.note}</small> : null}
+                <Refs ids={metric.refs} sources={analysis.sources} />
+              </div>
+            );
+          })}
         </div>
         <div className={s.provenance}>
           <span>{cached ? '复用已有分析' : '新生成分析'}，生成于 {fmtDateTime(analysis.generatedAt)}</span>

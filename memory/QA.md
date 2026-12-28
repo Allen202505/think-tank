@@ -2207,6 +2207,12 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] 已在 Chrome 登录的 chatgpt.com/scheduled 暂停旧任务「更新大师吵股并生成知乎文章 · 每天 8:00」，页面显示「自动化任务已成功暂停」，已开启为空；DSH 08:30 任务 active。待明天验证 08:30 实际发布与回执。
 - [x] 补生成生产 000928 的 v3 分析（47.6 秒），并在已发布的中钢国际知乎文章编辑页把旧 dashi-research 链接改成 `?tab=toolbox&tool=company-research&symbol=000928`，更新后文章页验证只有 yieldglide 链接；history 变 2 条。没有另外发新文章。
 
+### 53.6 字号与图示交互复核（2026-12-28）
+
+- [x] 按用户截图缩小报告头：公司名 24–32px、结论 17–21px、摘要 13.5px；数字卡片值拆主数字/报告期说明，值 19–24px。1440 本地截图检查无巨型字块。
+- [x] 完整长文视图补回每步 visual，样本 10 个 figure；默认图解视图仍保留。`npm test` 209/209、build 通过。
+- [ ] 生产部署后复核 1440/390 与长文下图示。此前 53.4 的长文入口、53.5 的线上核验记录保留。
+
 ### 53.3 公司深度调研 v3 本地验证（2026-12-28）
 
 - [x] `npm test` 209/209，新增 `scripts/company-analysis.test.mjs` 覆盖 schema、坏来源/坏图示、提示词、TTL 与共享缓存；`npm run build` 成功。
