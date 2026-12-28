@@ -2169,7 +2169,7 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] robots.txt 返回 200，通用规则允许首页，声明 https://yieldglide.com/sitemap.xml 。Search Console 历史邮件确认过搜索点击。
 - [ ] P1。核对 Search Console 当前首页网址检查和已编入索引数量，复测首页及 sitemap.xml 可达性。本次连接超时，历史点击无法证明当前每个页面都在索引中。
 
-## 53. 公司深度调研二版候选（待评审）
+## 53. 公司深度调研二版（已授权上线，保留验收清单）
 
 保留第 49.1 节未验收项。开发验证与产品验收分开记录，以下清单待评审人复核。
 

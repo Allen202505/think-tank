@@ -1,8 +1,8 @@
 # 项目基本信息
 
-## 公司深度调研 · 分支待审
+## 公司深度调研 · 二版发布
 
-当前候选在 company-research-v2，基于 review-base-b93fd96。入口 /?tab=toolbox&tool=company-research。阅读 memory/PRD.md、QA 第 49.1 与 53 节、zhihu-content.md 后继续。main 对应腾讯云自动部署，评审前不得合并。research-feed 仅放已公开的内容副本，不能合入 main。
+发布来源为 company-research-v2，基于 review-base-b93fd96。入口 /?tab=toolbox&tool=company-research。阅读 memory/PRD.md、QA 第 49.1 与 53 节、zhihu-content.md 后继续。main 对应腾讯云自动部署，本次已获上线授权，后续变更仍须评审。research-feed 仅放已公开的内容副本，不能合入 main。
 
 ## 项目名称
 大师吵股（think-tank）- AI 投资大师智囊团

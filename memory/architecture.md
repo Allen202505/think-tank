@@ -1,6 +1,6 @@
 # 系统架构
 
-## 公司深度调研 · 二版候选
+## 公司深度调研 · 二版
 
 ToolboxTabs / mobileCatalog → page.js → CompanyResearch → GET /api/company-research?report=六位代码-八位日期。数据仅在服务端加载。/research/index.html 和旧版本路径用相对 307 指向 /?tab=toolbox&tool=company-research，浏览器保留旧片段；齐翔的 note-N 映射至对应章节，其余历史页保留原编号。非合规 sitemap 收录功能箱地址和每个固定报告 URL。
 
