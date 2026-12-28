@@ -37,3 +37,19 @@ test('拒绝脚本、外域、缺引用和版本错配',async()=>{
   assert.equal((await report(file,async()=>bad)).status,503);
  }
 });
+
+import {resolveReport} from '../src/research/source.mjs';
+test('独立站断连时验证备用目录和当前版本',async()=>{
+ const result = await resolveReport('index.html',async(url,type)=>{
+   if(type==='text/html') throw Error('offline');
+   assert.equal(url,'https://raw.githubusercontent.com/Allen202505/think-tank/research-feed/feed/index.html');
+   return sample;
+ });
+ assert.equal(result.via,'github');
+ assert.equal(result.offline,false);
+ assert.match(result.html,/新问题/);
+});
+test('双源断连回退存档，明确撤稿不恢复',async()=>{
+ assert.equal((await resolveReport('index.html',fail)).offline,true);
+ assert.equal((await resolveReport('002408-20261228.html',async()=>sample)).status,404);
+});
