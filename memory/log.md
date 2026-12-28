@@ -1,5 +1,9 @@
 # 决策记录
 
+## 2026-12-28 · v3 长文入口与知乎账号
+
+用户确认默认仍看图和分析方法，但在结论判断旁加「查看完整长文 →」入口。已实现：切换为完整长文视图（十步结论、方法、全部 details、风险、证伪、验证项、来源在同一文档），按钮互切「返回图解」，手机换行。用户明确知乎由本助手进入其 Chrome 已登录账号自动发布；该 Chrome 的知乎首页显示已登录、创作中心可见，最近一篇为 10 小时前的中钢国际文章（仍链到旧独立站）。当前未发布新稿，也没有改动已有文章链接；待 v3 上线后再把链接改为站内 symbol 地址。
+
 ## 2026-12-28 · 公司深度调研 v3 本地实现
 
 按 v3 需求把 CompanyResearch 重写为站内分析器：输入 A 股名称/代码，POST /api/company-research/analyze；服务端先核对股票与最新财报，再查 .data/company-research-cache.json 的跨用户共享缓存。有效缓存直接返回，未命中才取行情/财务快照调模型，经十步结构校验后写回；7 天硬过期，latestReportDate 变化或出现新的重大公告时失效。缓存最多 60 只股票，同进程并发共享生成；历史分析走 GET /api/company-research/history。新 UI 用主站 ModuleHero、fnd-layout、mg-btn、mg-card、Dice3D 和主题变量：每步默认结论、方法、图示，details 默认折叠，来源常驻；旧 /research 链接改为 symbol 深链，sitemap 改为 symbol URL。新增 company_research 计费项（10 积分，命中缓存不计费）。

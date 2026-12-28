@@ -133,6 +133,38 @@
   text-wrap: balance;
 }
 
+.conclusionRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.conclusionRow .conclusion {
+  flex: 1 1 auto;
+  margin: 0;
+}
+
+.longEntry {
+  flex: 0 0 auto;
+  margin-top: 4px;
+  padding: 5px 12px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.longEntry:hover {
+  border-color: var(--accent);
+  background: var(--accent-bg-strong);
+}
+
 .summary {
   max-width: 900px;
   margin: 12px 0 0;
@@ -299,6 +331,109 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.longDoc {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.longDocHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.longDocHead strong {
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 24px;
+}
+
+.longNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0 4px;
+}
+
+.longNav a {
+  padding: 3px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.6;
+  text-decoration: none;
+}
+
+.longNav a:hover {
+  border-color: var(--accent-dim);
+  background: var(--accent-bg);
+  color: var(--text);
+}
+
+.longStep {
+  scroll-margin-top: 80px;
+  padding: 22px 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-card);
+}
+
+.longStepTitle {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.longStepTitle > span {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.longStepTitle h3 {
+  flex: 1 1 auto;
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-serif);
+  font-size: 22px;
+}
+
+.longStepTitle small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.longStepConclusion {
+  margin: 12px 0 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.8;
+}
+
+.longDetailBody {
+  margin-top: 10px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.85;
+}
+
+.longDetailBody .detailParagraph,
+.longDetailBody .detailList {
+  color: var(--text);
+  font-size: 14px;
 }
 
 .step {
@@ -854,5 +989,32 @@
 
   .refresh {
     margin-left: 0;
+  }
+
+  .conclusionRow {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 9px;
+  }
+
+  .longEntry {
+    margin-top: 0;
+  }
+
+  .longStep {
+    padding: 16px 14px;
+    scroll-margin-top: 70px;
+  }
+
+  .longStepTitle h3 {
+    font-size: 19px;
+  }
+
+  .longStepConclusion {
+    font-size: 15px;
+  }
+
+  .longDocHead strong {
+    font-size: 21px;
   }
 }

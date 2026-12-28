@@ -224,11 +224,92 @@ function Step({ step, index, sources }) {
   );
 }
 
-function AnalysisView({ analysis, stale, cached, onRefresh, loading }) {
+function TailSections({ analysis }) {
+  return (
+    <section className={s.tailGrid}>
+      <div>
+        <h3>主要风险</h3>
+        <ul>{analysis.risks.map((x, i) => <li key={i}>{x}</li>)}</ul>
+      </div>
+      <div>
+        <h3>什么说明判断错了</h3>
+        <ul>{analysis.falsifiers.map((x, i) => <li key={i}>{x}</li>)}</ul>
+      </div>
+      <div>
+        <h3>下一期验证</h3>
+        <ul>{analysis.nextChecks.map((x, i) => <li key={i}>{x}</li>)}</ul>
+      </div>
+    </section>
+  );
+}
+
+function SourcesSection({ analysis }) {
+  return (
+    <section className={s.sources} aria-label="数据来源">
+      <h3>数据来源</h3>
+      <ol>
+        {analysis.sources.map((source) => (
+          <li key={source.id} id={'cr3-source-' + source.id}>
+            <span className={s.sourceNo}>[{source.id}]</span>
+            <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title} ↗</a>
+            <small>{[source.date, source.locator].filter(Boolean).join(' · ')}</small>
+          </li>
+        ))}
+      </ol>
+      <p className={s.disclaimer}>{analysis.disclaimer}</p>
+    </section>
+  );
+}
+
+function LongformView({ analysis }) {
+  return (
+    <div className={s.longDoc} aria-label="完整长文">
+      <div className={s.longDocHead}>
+        <strong>完整长文</strong>
+        <span>{analysis.name} · {analysis.symbol} · {analysis.latestReportName} · 数据截至 {analysis.asOf}</span>
+      </div>
+      <nav className={s.longNav} aria-label="长文目录">
+        {analysis.steps.map((step, i) => (
+          <a key={step.id} href={'#cr3-step-' + step.id}>
+            {String(i + 1).padStart(2, '0')} {ANALYSIS_STEP_BLUEPRINTS[i].title}
+          </a>
+        ))}
+      </nav>
+      {analysis.steps.map((step, i) => (
+        <section className={s.longStep} id={'cr3-step-' + step.id} key={step.id}>
+          <div className={s.longStepTitle}>
+            <span>{String(i + 1).padStart(2, '0')}</span>
+            <h3>{ANALYSIS_STEP_BLUEPRINTS[i].title}</h3>
+            <small>{step.grade}</small>
+          </div>
+          <p className={s.longStepConclusion}>{step.conclusion}</p>
+          <div className={s.method}>
+            <h4>怎么判断</h4>
+            <ol>{step.method.map((x, j) => <li key={j}>{x}</li>)}</ol>
+          </div>
+          <div className={s.longDetailBody}>
+            {step.details.map((block, j) => <DetailBlock key={j} block={block} />)}
+          </div>
+          {step.gap || step.falsifier ? (
+            <div className={s.caveat}>
+              {step.gap ? <p><b>待补：</b>{step.gap}</p> : null}
+              {step.falsifier ? <p><b>证伪：</b>{step.falsifier}</p> : null}
+            </div>
+          ) : null}
+          <div className={s.stepFoot}>依据：<Refs ids={step.refs} sources={analysis.sources} /></div>
+        </section>
+      ))}
+      <TailSections analysis={analysis} />
+      <SourcesSection analysis={analysis} />
+    </div>
+  );
+}
+
+function AnalysisView({ analysis, stale, cached, onRefresh, loading, longForm, onToggleLong }) {
   const fresh = isFreshAnalysis(analysis);
   const expired = stale || !fresh;
   return (
-    <article className={s.report} aria-label="公司深度调研结果">
+    <article className={s.report} id="cr3-report" aria-label="公司深度调研结果">
       <header className={s.reportHead}>
         <div className={s.eyebrow}>
           <span>{analysis.name} · {analysis.symbol}.{analysis.exchange}</span>
@@ -239,7 +320,12 @@ function AnalysisView({ analysis, stale, cached, onRefresh, loading }) {
           <h2>{analysis.name} <small>{analysis.symbol}</small></h2>
           <span className={s.industry}>{analysis.industry}</span>
         </div>
-        <p className={s.conclusion}>{analysis.conclusion}</p>
+        <div className={s.conclusionRow}>
+          <p className={s.conclusion}>{analysis.conclusion}</p>
+          <button type="button" className={s.longEntry} onClick={onToggleLong} aria-pressed={longForm}>
+            {longForm ? '← 返回图解' : '查看完整长文 →'}
+          </button>
+        </div>
         <p className={s.summary}>{analysis.summary}</p>
         <dl className={s.tags}>
           <div><dt>公司类型</dt><dd>{analysis.companyType}</dd></div>
@@ -266,46 +352,26 @@ function AnalysisView({ analysis, stale, cached, onRefresh, loading }) {
         </div>
       </header>
 
-      <nav className={s.stepNav} aria-label="十步分析目录">
-        {analysis.steps.map((step, i) => (
-          <a key={step.id} href={'#cr3-step-' + step.id}>
-            <span>{String(i + 1).padStart(2, '0')}</span>{ANALYSIS_STEP_BLUEPRINTS[i].title}
-          </a>
-        ))}
-      </nav>
+      {longForm ? (
+        <LongformView analysis={analysis} />
+      ) : (
+        <>
+          <nav className={s.stepNav} aria-label="十步分析目录">
+            {analysis.steps.map((step, i) => (
+              <a key={step.id} href={'#cr3-step-' + step.id}>
+                <span>{String(i + 1).padStart(2, '0')}</span>{ANALYSIS_STEP_BLUEPRINTS[i].title}
+              </a>
+            ))}
+          </nav>
 
-      <div className={s.steps}>
-        {analysis.steps.map((step, i) => <Step key={step.id} step={step} index={i} sources={analysis.sources} />)}
-      </div>
+          <div className={s.steps}>
+            {analysis.steps.map((step, i) => <Step key={step.id} step={step} index={i} sources={analysis.sources} />)}
+          </div>
 
-      <section className={s.tailGrid}>
-        <div>
-          <h3>主要风险</h3>
-          <ul>{analysis.risks.map((x, i) => <li key={i}>{x}</li>)}</ul>
-        </div>
-        <div>
-          <h3>什么说明判断错了</h3>
-          <ul>{analysis.falsifiers.map((x, i) => <li key={i}>{x}</li>)}</ul>
-        </div>
-        <div>
-          <h3>下一期验证</h3>
-          <ul>{analysis.nextChecks.map((x, i) => <li key={i}>{x}</li>)}</ul>
-        </div>
-      </section>
-
-      <section className={s.sources} aria-label="数据来源">
-        <h3>数据来源</h3>
-        <ol>
-          {analysis.sources.map((source) => (
-            <li key={source.id} id={'cr3-source-' + source.id}>
-              <span className={s.sourceNo}>[{source.id}]</span>
-              <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title} ↗</a>
-              <small>{[source.date, source.locator].filter(Boolean).join(' · ')}</small>
-            </li>
-          ))}
-        </ol>
-        <p className={s.disclaimer}>{analysis.disclaimer}</p>
-      </section>
+          <TailSections analysis={analysis} />
+          <SourcesSection analysis={analysis} />
+        </>
+      )}
     </article>
   );
 }
@@ -320,6 +386,7 @@ export default function CompanyResearch() {
   const [error, setError] = useState('');
   const [history, setHistory] = useState([]);
   const [historyExpanded, setHistoryExpanded] = useState(false);
+  const [longForm, setLongForm] = useState(false);
   const busy = useRef(false);
   const booted = useRef(false);
 
@@ -327,6 +394,7 @@ export default function CompanyResearch() {
     setAnalysis(data.analysis);
     setCached(Boolean(fromCache));
     setStale(!isFreshAnalysis(data.analysis));
+    setLongForm(false);
     setError('');
     if (list) setHistory(list);
     try {
@@ -433,6 +501,11 @@ export default function CompanyResearch() {
     } catch { await run(item.symbol); }
   }, [run, show]);
 
+  const toggleLongForm = useCallback(() => {
+    setLongForm((value) => !value);
+    requestAnimationFrame(() => document.getElementById('cr3-report')?.scrollIntoView({ block: 'start' }));
+  }, []);
+
   return (
     <div className="mg-workspace">
       <ModuleHero
@@ -512,6 +585,8 @@ export default function CompanyResearch() {
               cached={cached}
               loading={loading}
               onRefresh={() => run(analysis.symbol, true)}
+              longForm={longForm}
+              onToggleLong={toggleLongForm}
             />
           ) : null}
 
