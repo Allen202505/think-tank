@@ -40,3 +40,10 @@ test('adding 20 modules leaves shortcuts stable and the last module directly sea
   assert.equal(shortcutsFor(expanded, expanded.map(item => item.id)).length, 4);
   assert.deepEqual(searchCatalog(expanded, '新工具19'), [extra[19]]);
 });
+
+test('公司深度调研只走常规目录及常用，合规模式不可用',()=>{
+ const id='company-research';
+ assert.deepEqual(searchCatalog(full,'深度调研').map(x=>x.id),[id]);
+ assert.deepEqual(shortcutsFor(full,[id]),[id]);
+ assert.ok(!safe.some(x=>x.id===id));
+});

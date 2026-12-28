@@ -1,12 +1,8 @@
 # 项目基本信息
 
-## 2026-12-28 · 公司深研备用目录
+## 公司深度调研 · 分支待审
 
-主站部署分支 main 与内容副本分支 research-feed 分离。禁止将副本分支合并进 main。任务配置与验收见 zhihu-content.md 和 QA.md 第 49 节。
-
-## 公司深研 · 2026-12-28
-
-先读 memory/log.md 最新记录、memory/zhihu-content.md 首节及 QA 第 49 节，再检查当前分支与未提交改动。公司深研入口 /research/index.html，按公司或代码检索，分享固定版本。主站负责阅读，独立研究站维护已有内容，知乎负责分发。无须重复创建定时任务。该功能不消耗问答次数。
+当前候选在 company-research-v2，基于 review-base-b93fd96。入口 /?tab=toolbox&tool=company-research。阅读 memory/PRD.md、QA 第 49.1 与 53 节、zhihu-content.md 后继续。main 对应腾讯云自动部署，评审前不得合并。research-feed 仅放已公开的内容副本，不能合入 main。
 
 ## 项目名称
 大师吵股（think-tank）- AI 投资大师智囊团

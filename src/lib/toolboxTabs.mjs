@@ -7,6 +7,7 @@ export const TOOLBOX_TAB_IDS = [
   'naval',
   'strategy-gallery',
   'supply-chain',
+  'company-research',
 ];
 
 export function isToolboxTab(id) {

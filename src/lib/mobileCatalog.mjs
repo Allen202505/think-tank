@@ -12,6 +12,7 @@ const modules = [
   { id: 'fundamental', key: 'Fundamental', safeKey: 'Fundamental', group: '公司研究', short: '基础面', desc: '研究公司的生意模式和经营质量', tags: '基本面 个股 护城河' },
   { id: 'munger', key: 'Munger', safeKey: 'Munger', group: '公司研究', short: '读财报', desc: '核对财务数据，读懂现金流与利润', tags: '年报 季报 PDF 报表' },
   { id: 'supply-chain', key: 'SupplyChain', safeKey: 'SupplyChain', group: '公司研究', short: '供应链', desc: '追踪产业链上下游的关键环节', tags: '卡脖子' },
+  { id: 'company-research', key: 'Research', group: '公司研究', short: '深度调研', desc: '从七问速览读到完整文档和公告底稿', tags: '公司深研 公司深度调研 研究报告' },
   { id: 'naval', key: 'Naval', safeKey: 'Naval', group: '投资学习', short: '知识学堂', desc: '用日常例子理解投资概念', tags: '术语 科普' },
   { id: 'strategy-gallery', key: 'StrategyGallery', group: '投资学习', short: '选股策略', desc: '比较不同投资者的选股方法' },
   { id: 'master-league', key: 'League', group: '投资学习', short: '实盘联赛', desc: '查看参赛大师的持仓和排名', access: 'master_league' },

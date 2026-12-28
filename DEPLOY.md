@@ -254,8 +254,6 @@ sudo nginx -t
 
 Nginx 站点配置中的 `/__stats/` 区块与 `access_log` 已按上述路径设置；如重新部署到新服务器，可从 `deploy/` 复制日志格式、统计脚本、轮转和 cron 文件，并为 `/__stats/` 生成 `.htpasswd`。
 
-## 公司深研发布验收
+## 公司深度调研 · 待评审
 
-允许服务端 HTTPS 访问 dashi-research.woollyalbum256.chatgpt.site。构建后核验 /research/index.html 与 /research/601118-20261228.html 的标题、版本、X-Research-Source 和分享链接。合规模式预期返回 404。生产发布后核对 /api/health 的 commit。日更依赖原定时任务，无需新增 cron。回滚用 git revert 对应集成提交，分发继续使用已验证的独立站链接。
-
-主站运行时还需允许 raw.githubusercontent.com 出站读取备用目录。research-feed 为独立内容分支，禁止合入 main。
+本轮只交开发分支。获准合并后核验 /api/health 的 commit，服务端需能访问 dashi-research.woollyalbum256.chatgpt.site 与 raw.githubusercontent.com。匿名检查 /research/index.html 和历史版本的最终功能箱地址、/api/company-research 的 X-Research-Via、sitemap 和复制链接。合规模式接口与旧路径预期为 404。勿新增重复定时任务，勿合并 research-feed。

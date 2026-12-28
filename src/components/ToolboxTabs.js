@@ -15,6 +15,7 @@ const TAB_LABEL_KEYS = {
   naval: 'tabsNaval',
   'strategy-gallery': 'tabsStrategyGallery',
   'supply-chain': 'tabsSupplyChain',
+  'company-research': 'tabsResearch',
 };
 
 export default function ToolboxTabs({ active, onChange, t }) {

@@ -2168,3 +2168,16 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 
 - [x] robots.txt 返回 200，通用规则允许首页，声明 https://yieldglide.com/sitemap.xml 。Search Console 历史邮件确认过搜索点击。
 - [ ] P1。核对 Search Console 当前首页网址检查和已编入索引数量，复测首页及 sitemap.xml 可达性。本次连接超时，历史点击无法证明当前每个页面都在索引中。
+
+## 53. 公司深度调研二版候选（待评审）
+
+保留第 49.1 节未验收项。开发验证与产品验收分开记录，以下清单待评审人复核。
+
+- [ ] P0 基线 b93fd96 的三个历史提交、会员文档和审阅记录保留。核对分支相对基线的 diff。
+- [ ] P0 执行 npm test、npm run build。定向运行 node --test scripts/research.test.mjs scripts/toolbox-tabs.test.mjs scripts/mobile-catalog.test.mjs。
+- [ ] P0 桌面唯一 Tab、手机目录搜索与常用，检查 390/1440 白底、暖纸、夜间。合规模式入口、旧路径、接口及 sitemap 均不泄露内容。
+- [ ] P0 齐翔全文检查七问、分部口径、单位经济、同行和数据缺口、编号引用、风险证伪与复算附录。历史稿不得误标全文。
+- [ ] P1 检查目录跟随、刷新返回、收展、旧锚点、版本对照、分享及手动复制降级。微信原生分享、实机和生产缓存仍待验证。
+- [ ] P1 下次日更核验结构化目录、正文镜像、主站最终页和知乎回执。不得为了测试人工触发重复发文。
+
+本地开发记录：204 项测试无失败，生产构建重试完成。Chromium 本地生产服务做六组视口与主题检查。脚本和截图随交接包提供。未重测付费、真实邮件或全站全部人工用例。未上线。

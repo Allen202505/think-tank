@@ -38,6 +38,7 @@ import './breakfast/page.css';
 import './mobile.css';
 import { DebateRoster, QuestionIdeas, QuickDebate } from '../components/MobileDebate';
 import SidebarNav from '../components/SidebarNav';
+import CompanyResearch from '../components/CompanyResearch';
 import ToolboxTabs from '../components/ToolboxTabs';
 import { researchOffers } from '../lib/membershipPlans.mjs';
 import { useComplianceMode } from '../components/ComplianceModeProvider';
@@ -583,6 +584,14 @@ export default function Home() {
     return () => window.removeEventListener('open-auth', onOpenAuth);
   }, []);
 
+  function clearResearch(url) {
+    if (url.searchParams.has('report')) {
+      url.searchParams.delete('report');
+      url.searchParams.delete('view');
+      url.hash = '';
+    }
+  }
+
   const switchToolboxTab = (nextTool) => {
     if (!isToolboxTab(nextTool)) return;
     let resolvedTool = complianceMode && !isComplianceSafeToolboxTab(nextTool) ? 'fundamental' : nextTool;
@@ -598,6 +607,7 @@ export default function Home() {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', 'toolbox');
       url.searchParams.set('tool', resolvedTool);
+      if (resolvedTool !== 'company-research') clearResearch(url);
       window.history.replaceState({}, '', url.toString());
     } catch (e) { /* ignore */ }
   };
@@ -620,6 +630,7 @@ export default function Home() {
     if (navigation === 'restore') return;
     try {
       const url = new URL(window.location.href);
+      if (resolvedNext !== 'toolbox' || nextToolboxTab !== 'company-research') clearResearch(url);
       if (resolvedNext === 'toolbox') {
         url.searchParams.set('tab', 'toolbox');
         url.searchParams.set('tool', nextToolboxTab);
@@ -637,6 +648,17 @@ export default function Home() {
       else window.history.replaceState({}, '', url);
     } catch (e) { /* ignore */ }
   }, [canUseMasterLeague, canUseZen, complianceMode, markTabMounted, markToolboxMounted, toolboxTab]);
+
+  useEffect(() => {
+    function restoreTool() {
+      const params = new URLSearchParams(location.search);
+      if (params.get('tab') === 'toolbox' && isToolboxTab(params.get('tool'))) {
+        switchTab(params.get('tool'), 'restore');
+      }
+    }
+    window.addEventListener('popstate', restoreTool);
+    return () => window.removeEventListener('popstate', restoreTool);
+  }, [switchTab]);
 
   const openMobileFeature = useCallback(id => switchTab(id, 'push'), [switchTab]);
 
@@ -2166,6 +2188,11 @@ export default function Home() {
       {mountedTabs.has('toolbox') && (
         <div className={`mg-workspace-wrap toolbox-workspace${tab === 'toolbox' ? '' : ' ws-hidden'}`}>
           <ToolboxTabs active={toolboxTab} onChange={switchToolboxTab} t={t} />
+          {!complianceMode && tab === 'toolbox' && toolboxTab === 'company-research' && (
+            <div id="toolbox-panel-company-research" role="tabpanel" aria-labelledby="toolbox-tab-company-research">
+              <CompanyResearch />
+            </div>
+          )}
           {mountedToolboxTabs.has('munger') && <div id="toolbox-panel-munger" role="tabpanel" aria-labelledby="toolbox-tab-munger" className={toolboxTab === 'munger' ? '' : 'ws-hidden'}><MungerFinance /></div>}
           {!complianceMode && canUseZen && mountedToolboxTabs.has('zen') && <div id="toolbox-panel-zen" role="tabpanel" aria-labelledby="toolbox-tab-zen" className={toolboxTab === 'zen' ? '' : 'ws-hidden'}><ZenShortTerm /></div>}
           {mountedToolboxTabs.has('naval') && <div id="toolbox-panel-naval" role="tabpanel" aria-labelledby="toolbox-tab-naval" className={toolboxTab === 'naval' ? '' : 'ws-hidden'}><NavalAcademy /></div>}

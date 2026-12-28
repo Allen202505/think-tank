@@ -3,6 +3,7 @@
 // 导航图标：统一使用 Lucide 开源线性图标（黑白单色，currentColor 跟随主题）
 // id 与各模块 tab 对齐：ask / breakfast / munger / zen / pools / radar / naval
 import {
+  BookOpenText,
   Swords,         // 大师PK：对战/辩论
   Croissant,      // 巴菲特的早餐：面包
   FileText,       // 芒格财报：财报解读
@@ -34,6 +35,7 @@ const MAP = {
   toolbox: BriefcaseBusiness,
   'strategy-gallery': LibraryBig,
   'supply-chain': Network,
+  'company-research': BookOpenText,
 };
 
 export default function NavIcon({ id, size = 18, className = '' }) {
