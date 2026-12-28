@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, CircleMinus, CirclePlus, Search, SlidersHorizontal, X } from 'lucide-react';
 import { MAX_SHORTCUTS, searchCatalog, shortcutsFor } from '../lib/mobileCatalog.mjs';
+import { useComplianceMode } from './ComplianceModeProvider';
 import ContactEntry from './ContactEntry';
 import NavIcon from './Icons';
 import MobileMarkets from './MobileMarkets';
@@ -26,6 +27,7 @@ function Directory({ items, onSelect }) {
 }
 
 export default function FeatureHall({ items, onSwitch, home, openFish, onMarketIdea, children }) {
+  const { enabled: compliance } = useComplianceMode();
   const [query, setQuery] = useState('');
   const [saved, setSaved] = useState(null);
   const [draft, setDraft] = useState([]);
@@ -46,6 +48,7 @@ export default function FeatureHall({ items, onSwitch, home, openFish, onMarketI
     ...items.filter(item => item.id !== 'ask' && !selected.includes(item.id)),
   ];
   const more = items.filter(item => item.id !== 'ask' && !shortcuts.includes(item.id));
+  const research = !compliance && '公司深研 上市公司研究 财报 研究报告'.includes(query.trim());
   const results = query.trim() ? searchCatalog(items, query) : null;
   const select = id => {
     search.current.blur();
@@ -96,15 +99,18 @@ export default function FeatureHall({ items, onSwitch, home, openFish, onMarketI
           value={query} enterKeyHint="search" onChange={e => { setQuery(e.target.value); window.scrollTo(0, 0); }}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing) return;
-            if (e.key === 'Enter' && results?.length === 1) select(results[0].id);
+            if (e.key === 'Enter' && !research && results?.length === 1) select(results[0].id);
             if (e.key === 'Escape') reset();
           }} />
         {query && <button type="button" aria-label="清空搜索" onClick={reset}><X size={18} /></button>}
       </div>
+      {research && <a href="/research/index.html" className="phone-row" style={{color:'inherit', textDecoration:'none', padding:'14px 4px'}}>
+        <strong>公司深研</strong><span>读懂生意与财报 ›</span>
+      </a>}
       {results ? (
         <>
           <div className="phone-row">
-            <strong role="status">{results.length ? '找到 ' + results.length + ' 个功能' : '没有找到相关功能'}</strong>
+            <strong role="status">{results.length || research ? '找到 ' + (results.length + Number(research)) + ' 个功能' : '没有找到相关功能'}</strong>
             <button type="button" onClick={reset}>查看全部</button>
           </div>
           <Directory items={results} onSelect={select} />

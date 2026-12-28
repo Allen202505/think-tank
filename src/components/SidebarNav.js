@@ -47,6 +47,12 @@ export default function SidebarNav({ tab, onSwitch, t }) {
           <span className="vt-label">{it.label}</span>
         </button>
       ))}
+      {!complianceMode && (
+        <a className="vt-item" href="/research/index.html" style={{textDecoration: 'none'}}>
+          <span className="vt-icon" aria-hidden="true"><NavIcon id="naval" size={18} /></span>
+          <span className="vt-label">{t('tabsResearch')}</span>
+        </a>
+      )}
     </nav>
   );
 }

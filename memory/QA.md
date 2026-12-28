@@ -2134,3 +2134,11 @@ PORT=3465 node scripts/membership-codes-smoke.mjs
 MEMBERSHIP_ENABLED=0 MEMBERSHIP_PREVIEW=1 MEMBERSHIP_TEST_MODE=0 npx next start -H 127.0.0.1 -p 3466
 MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 ```
+
+## 49. 公司深研（2026-12-28）
+
+- [x] P0：npm test 198/198，npm run build -- --webpack 成功。首次构建出现 Next.js 安全更新提示，重试完成，未调整依赖。
+- [x] P0：node --test scripts/research.test.mjs 覆盖存档复算表、模拟新版本、错误地址、移除版本、异常正文及离线回退。
+- [x] P0：本地生产服务读取线上目录，320/390/1440px Chromium 验证首页进入、手机搜索深研、代码筛选、海南橡胶展开十节、分享反馈、中钢国际章节定位、返回首页。
+- [ ] P0：主站部署后核验生产版本、匿名访问、实际次日新稿、知乎回执、合规模式生产拦截。
+- [ ] P1：微信内分享、原生分享取消及真实跨日缓存刷新。会员、支付与邮件的全站人工回归本轮未执行。
