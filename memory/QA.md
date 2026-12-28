@@ -2145,6 +2145,13 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] 备用目录 P0：npm test 200/200，模拟独立站断连，公开备用目录及三篇详情均可解析并包含底稿。双源失败和撤稿用例通过。本地合规模式返回 404。
 - [ ] 生产复核 X-Research-Via 与 X-Research-Source，次日新稿对照原站、备用目录、主站与知乎回执。
 
+### 49.1 首版审阅待整改（2026-12-28）
+
+- [ ] P0：研究页放弃独立模板，改为功能箱 company-research Tab 内的组件，使用站点主题变量、ModuleHero 和响应式布局。
+- [ ] P0：删除 SidebarNav 与 FeatureHall 的临时入口（含空查询 `includes('')` 会常显的问题）；加入 TOOLBOX_TAB_IDS、ToolboxTabs、Icons、messages、page.js、mobileCatalog，并同步 toolbox-tabs 与 mobile-catalog 测试。Tab 文案为「公司深度调研」，不进入合规安全白名单。
+- [ ] P0：把 1.2k 汉字的速览改成结构化长文档，参考 65 页样本的 10 章 4 附录、七问、数据表与编号来源；用文档校验替代「正好 10 个 details、2 张表」的硬约束，并同步修改 memory/zhihu-content.md 的日更规则。
+- [ ] P1：旧 /research/<code>-<date>.html 固定链接的兼容跳转、sitemap、分享链接和阅读进度。
+
 ## 50. 正式库迁移与权限（2026-12-26）
 
 - [x] P0 MB-27。正式库六张会员表开启 RLS，注册触发函数撤销公开调用，服务端可经 REST 读取订单和试用表。旧表升级和重复迁移在 PGlite 通过。撤码测试按签发返回的 ID 选码，避免同一时刻多条记录排序不定。
