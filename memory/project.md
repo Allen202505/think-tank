@@ -2,7 +2,7 @@
 
 ## 公司深度调研 · v3
 
-2026-12-28 晚按用户确认改为输入驱动的十步分析。入口 /?tab=toolbox&tool=company-research&symbol=六位代码；首次生成、共享缓存、历史复用，旧 report URL 回退 symbol。代码在本地 main 的 v3 提交（未部署），当前上线仍是二版。阅读 memory/PRD.md 的 v3 段、QA 53.2/53.3 与 zhihu-content.md 的 v3 日更协议。知乎发布交给本助手但账号授权待提供；research-feed 不能合入 main。
+2026-12-28 晚按用户确认改为输入驱动的十步分析。入口 /?tab=toolbox&tool=company-research&symbol=六位代码；首次生成、共享缓存、历史复用，旧 report URL 回退 symbol。已推 main 并通过 /api/health 核验 9f21731，当前线上即 v3。阅读 memory/PRD.md 的 v3 段、QA 53.2/53.3/53.5 与 zhihu-content.md 的 v3 日更协议。知乎发布由本助手进用户 Chrome 已登录账号；DSH 08:30 任务已建，ChatGPT 08:00 旧任务待用户停。research-feed 不能合入 main。
 
 ## 公司深度调研 · 二版发布
 
