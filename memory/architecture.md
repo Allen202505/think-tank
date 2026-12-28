@@ -1,5 +1,15 @@
 # 系统架构
 
+## 2026-12-28 · 公司深研备用目录
+
+主站读取独立站失败时，src/research/source.mjs 改读 GitHub research-feed 分支的 feed/index.html 和固定版本。沿用相同解析和来源限制。响应 X-Research-Via 区分 site、github 和 local。两站都失败才显示本地存档。目录明确移除时返回 404。撤稿需同步处理两个来源和本地版本。
+
+## 公司深研读链路
+
+SidebarNav / FeatureHall → /research/index.html → src/app/research/[file]/route.js → src/research/render.mjs。固定上游 https://dashi-research.woollyalbum256.chatgpt.site ，读取根页目录和 /六位代码-八位日期，避免 .html 重定向。每次请求上游超时 5.5 秒，Next 数据缓存 180 秒，正常页面浏览器缓存 60 秒。主站不接受用户提供的上游地址。只从目录选取版本，校验标题、版本、正文标签与引用域名，使用本站模板与分享地址。源模板改动需同步适配。首批正文匹配时使用附两张复算表的本地版本。
+
+响应 X-Research-Source 为 catalogue 表示已解析目录，可能有缓存。异常时 archive 明示本地存档，未收录的离线版本返回 503。目录明确缺失或路径非法为 404。撤稿务必同步清除本地存档、测试引用和缓存，避免断网回退旧稿。无数据库写入、用户凭据或发帖接口。
+
 ## 整体架构图
 
 ```
