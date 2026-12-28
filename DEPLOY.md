@@ -257,3 +257,7 @@ Nginx 站点配置中的 `/__stats/` 区块与 `access_log` 已按上述路径�
 ## 公司深度调研 · 待评审
 
 本轮只交开发分支。获准合并后核验 /api/health 的 commit，服务端需能访问 dashi-research.woollyalbum256.chatgpt.site 与 raw.githubusercontent.com。匿名检查 /research/index.html 和历史版本的最终功能箱地址、/api/company-research 的 X-Research-Via、sitemap 和复制链接。合规模式接口与旧路径预期为 404。勿新增重复定时任务，勿合并 research-feed。
+
+## 公司深度调研 v3 · 上线核验
+
+部署后访问 /?tab=toolbox&tool=company-research，匿名输入 002408 检查十步结果、来源链接和展开详情。第二次请求应 `cached:true`，7 天后或新财报/重大公告后失效。服务端需要可写 `.data/`（缓存 `company-research-cache.json`）；容器重建会清空此缓存，跨容器持久化尚需换数据库。确认 `/research/002408-20261228.html` 307 到 `symbol=002408`、sitemap 为 symbol URL，合规模式接口/旧路径仍为 404。知乎稿必须链接主站 symbol 地址。

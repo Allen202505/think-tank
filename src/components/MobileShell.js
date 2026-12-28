@@ -69,7 +69,7 @@ export default function MobileShell({ tab, onSwitch, t, theme, onToggleTheme, hi
     }
     // A deep link may be the first history entry or come from another site.
     const url = new URL(window.location.href);
-    for (const key of ['tab', 'tool', 'masters', 'report', 'view']) url.searchParams.delete(key);
+    for (const key of ['tab', 'tool', 'masters', 'report', 'view', 'symbol']) url.searchParams.delete(key);
     if (section === 'company-research') url.hash = '';
     window.history.replaceState({}, '', url);
     setHome(true);

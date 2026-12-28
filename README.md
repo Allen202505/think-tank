@@ -288,4 +288,4 @@ docker compose up -d --build
 
 ## 公司深度调研
 
-在功能箱或手机「公司研究」目录中选择 [公司深度调研](/?tab=toolbox&tool=company-research)。从七问跳转到章节、附录和公告定位，可复制固定版本或章节链接。历史速览保留原底稿。候选版本的验收范围见 memory/QA.md 第 53 节。
+在功能箱或手机「公司研究」目录中选择 [公司深度调研](/?tab=toolbox&tool=company-research)，输入 A 股公司名称或六位代码，生成十步分析。每步默认看判断、方法与图示，数据表与算式可展开，引用来源可点；同一股票 7 天内的共享结果直接复用，历史分析可再次打开。旧 /research 链接会转到 symbol 深链。验收范围见 memory/QA.md 第 53 节。

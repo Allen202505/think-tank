@@ -1,4 +1,4 @@
-import { library } from '../research/source.mjs';
+import { listCachedCompanyAnalyses } from '../research/companyAnalysisStore.mjs';
 import { isComplianceModeEnabled } from '../lib/complianceMode';
 
 export const dynamic = 'force-dynamic';
@@ -18,11 +18,11 @@ export default async function sitemap() {
     ];
   }
 
-  const { list = [] } = await library();
+  const list = await listCachedCompanyAnalyses(60).catch(() => []);
   const reader = baseUrl + '/?tab=toolbox&tool=company-research';
   return [
     { url: reader, changeFrequency: 'daily', priority: 0.8 },
-    ...list.map((d) => ({ url: reader + '&report=' + d.code + '-' + d.version, priority: 0.7 })),
+    ...list.map((d) => ({ url: reader + '&symbol=' + d.symbol, priority: 0.7 })),
     {
       url: baseUrl,
       lastModified: now,

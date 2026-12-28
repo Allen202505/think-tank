@@ -1,5 +1,9 @@
 # 项目基本信息
 
+## 公司深度调研 · v3
+
+2026-12-28 晚按用户确认改为输入驱动的十步分析。入口 /?tab=toolbox&tool=company-research&symbol=六位代码；首次生成、共享缓存、历史复用，旧 report URL 回退 symbol。代码在本地 main 的 v3 提交（未部署），当前上线仍是二版。阅读 memory/PRD.md 的 v3 段、QA 53.2/53.3 与 zhihu-content.md 的 v3 日更协议。知乎发布交给本助手但账号授权待提供；research-feed 不能合入 main。
+
 ## 公司深度调研 · 二版发布
 
 发布来源为 company-research-v2，基于 review-base-b93fd96。入口 /?tab=toolbox&tool=company-research。阅读 memory/PRD.md、QA 第 49.1 与 53 节、zhihu-content.md 后继续。main 对应腾讯云自动部署，本次已获上线授权，后续变更仍须评审。research-feed 仅放已公开的内容副本，不能合入 main。

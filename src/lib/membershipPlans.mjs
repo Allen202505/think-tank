@@ -45,6 +45,7 @@ export const FEATURE_COSTS = {
   breakfast_followup: { points: POINTS_PER_USE, label: '巴菲特的早餐 · 追问' },
   fundamental: { points: POINTS_PER_USE, label: '基础面研究' },
   fundamental_followup: { points: POINTS_PER_USE, label: '基础面研究 · 追问' },
+  company_research: { points: POINTS_PER_USE, label: '公司深度调研' },
   supply_chain: { points: POINTS_PER_USE, label: '供应链瓶颈分析' },
   industry_cycle: { points: POINTS_PER_USE, label: '行业周期分析' },
   munger_report: { points: POINTS_PER_USE, label: '芒格教你读财报' },

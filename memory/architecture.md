@@ -1,5 +1,9 @@
 # 系统架构
 
+## 公司深度调研 · v3（2026-12-28 本地实现）
+
+CompanyResearch（功能箱 company-research）→ POST /api/company-research/analyze（{query, force, chargeKey, aiConfig}）→ resolveSymbols 过滤 A 股 → getFinancials + 东方财富公告列表算 latestReportDate / announcementKey → 共享缓存。缓存新鲜且未换财报/公告时直接返回 cached:true，不进入会员扣费；未命中才走 withMembershipRoute（company_research 10 积分 / 试用）→ getQuoteContextInfo 快照 → DeepSeek 生成 v3 十步 JSON → companyAnalysisSchema 校验（失败重试一次）→ .data/company-research-cache.json。缓存 7 天过期，按股票只留最近一次、最多 60 只；文件在容器重建后会丢失，后续需要持久化时换成数据库表。GET /api/company-research/history 返回历史摘要，GET ?symbol= 只读缓存。旧 /research/<代码>-<日期>.html 307 到 symbol 深链；sitemap 列出功能箱和已缓存 symbol URL。页面用 ModuleHero/fnd-layout/fnd-history/mg-btn/mg-card/Dice3D 和主题变量；每步默认结论+方法+图示，details 默认折叠，来源可点。
+
 ## 公司深度调研 · 二版
 
 ToolboxTabs / mobileCatalog → page.js → CompanyResearch → GET /api/company-research?report=六位代码-八位日期。数据仅在服务端加载。/research/index.html 和旧版本路径用相对 307 指向 /?tab=toolbox&tool=company-research，浏览器保留旧片段；齐翔的 note-N 映射至对应章节，其余历史页保留原编号。非合规 sitemap 收录功能箱地址和每个固定报告 URL。

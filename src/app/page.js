@@ -585,9 +585,10 @@ export default function Home() {
   }, []);
 
   function clearResearch(url) {
-    if (url.searchParams.has('report')) {
+    if (url.searchParams.has('report') || url.searchParams.has('symbol') || url.searchParams.has('view')) {
       url.searchParams.delete('report');
       url.searchParams.delete('view');
+      url.searchParams.delete('symbol');
       url.hash = '';
     }
   }
