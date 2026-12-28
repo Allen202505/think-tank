@@ -62,7 +62,9 @@ export const ANALYSIS_STEP_IDS = ANALYSIS_STEP_BLUEPRINTS.map((x) => x.id);
 export const ANALYSIS_GRADES = ['第一档', '第二档', '第三档'];
 export const ANALYSIS_VISUAL_TYPES = ['bar', 'line', 'range', 'matrix', 'flow'];
 
-const text = (value) => typeof value === 'string' && value.trim().length > 0 && !/[<>]/.test(value);
+// 文本最终由 React 作为纯文本渲染，绝不经 innerHTML 注入，因此不要把 <、> 当成危险字符。
+// 模型很常用「> 80%」「毛利率 < 5%」这类比较符，之前会误伤整份报告。
+const text = (value) => typeof value === 'string' && value.trim().length > 0;
 const shortText = (value, max) => text(value) && value.trim().length <= max;
 const listOfText = (value, min = 1, max = 8) =>
   Array.isArray(value) && value.length >= min && value.length <= max && value.every((x) => text(x));

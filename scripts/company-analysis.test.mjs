@@ -40,7 +40,7 @@ test('v3 校验拒绝缺步骤、坏来源、坏图示与不足可视化', () =>
     (d) => (d.expiresAt = d.generatedAt),
     (d) => (d.steps[0].visual.type = 'pie'),
     (d) => (d.steps[0].details = [{ type: 'script', text: 'x' }]),
-    (d) => (d.steps[0].conclusion = '<script>alert(1)</script>'),
+    (d) => (d.steps[0].conclusion = ''),
     (d) => d.steps.slice(0, 4).forEach((s) => (s.visual = null)),
   ]) {
     const d = copy();
