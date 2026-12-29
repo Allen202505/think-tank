@@ -2213,6 +2213,13 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] 完整长文视图补回每步 visual，样本 10 个 figure；默认图解视图仍保留。`npm test` 209/209、build 通过。
 - [x] 生产部署 5c1d7d1 后复核：1440 公司名 32px、结论 21px、数字 23px；390 无横向溢出，公司名 26px、结论 17px、数字 19px；长文视图 10 个 figure。此前 53.4 的长文入口、53.5 的线上核验记录保留。
 
+### 53.7 每日知乎自动发布首跑（2026-12-29）
+
+- [x] DSH 08:30 提醒在 11:03 恢复后执行：生产 history 000928/002408 fresh；内容管理今日无新文章；选 002408。
+- [x] 用 Chrome CUA 发布《齐翔腾达扭亏，净利率却只有0.18%：240亿营收留下了什么？》，1539 字；页面显示 2026-12-29 发布、包含 AI 辅助创作；不发布到专栏、关闭送礼物已选。
+- [x] 文章页链接 `link.zhihu.com?target=...symbol=002408` 指向主站；URL 为 https://zhuanlan.zhihu.com/p/2121200089859372809 。关闭自开标签，Chrome 回到用户原标签。
+- [ ] 下一次 08:30 按日自动执行；若当天已有同类文章须跳过。
+
 ### 53.3 公司深度调研 v3 本地验证（2026-12-28）
 
 - [x] `npm test` 209/209，新增 `scripts/company-analysis.test.mjs` 覆盖 schema、坏来源/坏图示、提示词、TTL 与共享缓存；`npm run build` 成功。

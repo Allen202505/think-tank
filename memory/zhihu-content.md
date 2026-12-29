@@ -8,6 +8,7 @@
 
 ### 已发布文章
 
+- 2026-12-29 齐翔腾达：《齐翔腾达扭亏，净利率却只有0.18%：240亿营收留下了什么？》 https://zhuanlan.zhihu.com/p/2121200089859372809 。正文 1539 字，含主站 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=002408` 链接；知乎页显示「包含 AI 辅助创作」，不发布到专栏、关闭礼物。这是 DSH 08:30 任务首次成功接管（系统 11:03 唤起）。
 - 2026-12-28 中钢国际：《中钢国际待生效订单少了1.47亿元，为什么占比反而上升了？》 https://zhuanlan.zhihu.com/p/2120836871022551893 。原文旧独立站链接已改成主站 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=000928`，并已验证。生产分析缓存现有 002408、000928 两条。
 
 ## 公司深度调研 · 日更协议 v2
