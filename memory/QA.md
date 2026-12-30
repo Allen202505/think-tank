@@ -2220,6 +2220,13 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] 文章页链接 `link.zhihu.com?target=...symbol=002408` 指向主站；URL 为 https://zhuanlan.zhihu.com/p/2121200089859372809 。关闭自开标签，Chrome 回到用户原标签。
 - [ ] 下一次 08:30 按日自动执行；若当天已有同类文章须跳过。
 
+### 53.8 每日知乎第 2 篇（2026-12-30）
+
+- [x] 11:07 处理提醒：history 的 000928/002408 均已发过，不重发；POST 新生成 600519 贵州茅台（40.1 秒、200、fresh），history 3 条。
+- [x] 内容管理今日无新文章；Chrome CUA 发布《贵州茅台收入微增、净利转负：22.7倍PE在等什么？》，1439 字；页面确认 2026-12-30 发布、包含 AI 辅助创作；不发布到专栏、关闭送礼物。
+- [x] 页面链接为 `link.zhihu.com?target=...symbol=600519`；URL https://zhuanlan.zhihu.com/p/2121563570299200368 。关闭自开标签，恢复原「任务管理」标签。
+- [ ] 下一轮若全部 fresh 都已发过，按更新后的协议先 POST 新生成，再发布。
+
 ### 53.3 公司深度调研 v3 本地验证（2026-12-28）
 
 - [x] `npm test` 209/209，新增 `scripts/company-analysis.test.mjs` 覆盖 schema、坏来源/坏图示、提示词、TTL 与共享缓存；`npm run build` 成功。

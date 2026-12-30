@@ -1,5 +1,9 @@
 # 决策记录
 
+## 2026-12-30 · 每日知乎第 2 篇（贵州茅台 600519）
+
+11:07 处理 08:30 的提醒。history 只有 000928、002408，均已在 12-28 和 12-29 用过；按不重复原则不重发。为得到新题，POST `/api/company-research/analyze {"query":"600519"}` 新生成贵州茅台（HTTP 200，40.1 秒，cached:false，fresh 到 2027-01-04）；history 增至 3 条。检查知乎内容管理：今天没有新文章，最近仍是昨天 11:08 的齐翔腾达。用 Chrome CUA 新标签写《贵州茅台收入微增、净利转负：22.7倍PE在等什么？》，1439 字，选「包含 AI 辅助创作」、不发布到专栏、关闭送礼物；发布页确认 2026-12-30 11:10 发布，正文链接经 link.zhihu.com 指向 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=600519`。文章 URL https://zhuanlan.zhihu.com/p/2121563570299200368 。关闭自开标签，恢复原「任务管理」Chrome 标签。同步改了 schedule prompt：检查已发文章，fresh 都发过时可 POST 生成新分析，失败停止。本次只写 memory，没有改站点代码。
+
 ## 2026-12-29 · 每日知乎自动发布首跑（齐翔腾达）
 
 DSH 08:30 的定时提醒在系统 11:03 恢复后处理。先读生产 history，000928、002408 均 fresh；打开 Chrome 内容管理，今天没有新文章（中钢国际仍为昨日 13 小时前编辑）。按任务选 000928 以外尚未发过的 002408，GET 分析确认 10 步，取生产分析。用 Chrome CUA 新标签写文章，标题《齐翔腾达扭亏，净利率却只有0.18%：240亿营收留下了什么？》，正文 1539 字，含主站 symbol=002408 链接；设置「包含 AI 辅助创作」，不发布到专栏，关闭送礼物。发布页确认 2026-12-29 发布、AI 声明可见，链接经 link.zhihu.com 指向 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=002408`；文章 URL https://zhuanlan.zhihu.com/p/2121200089859372809 。关闭自开标签，恢复原 Chrome 标签。没有改站点代码。
