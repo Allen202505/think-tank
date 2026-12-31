@@ -1121,3 +1121,11 @@ PC、H5、历史快照和全部结果区均不提供赞助或打赏入口。旧�
 - 可见性：新增 `FeatureAccessProvider` 请求 `/api/features/access`；完整版下非白名单/未登录用户看不到大师实盘联赛与缠中说禅，深链 `?tab=master-league` 回退到大师PK，`?tab=toolbox&tool=zen` 回退到默认功能箱 Tab；登录/退出自动更新并收回。
 - 服务端保护：受限 API 统一返回 `403 FEATURE_NOT_AVAILABLE`；合规模式 `COMPLIANCE_MODE=1` 仍优先全量隐藏/拦截这两个功能。
 - 内部任务：大师联赛收盘决策/互评/智能体任务通过 `x-master-league-internal`（生产 `CRON_SECRET`，本地 `local`）访问 `/api/master-league`，不影响后台任务。
+
+### 27.6 寒武纪的鳄鱼预置池白名单可见性（2026-12-31）
+
+- 规则：`pool_cambrian` 控制「大师的选股池」里的寒武纪的鳄鱼预置池。默认只对与 `pool_levels` 相同的站点管理员登录账号可见；未登录、非白名单账号看不到该池。四档价位仍由 `pool_levels` 独立判定，与池可见性互不替代。
+- 可见范围：大师股票池列表（桌面与手机）和移动端首页「鱼池指数」卡；未授权时首页不显示鱼池卡，也不请求鱼池行情。其他预置池和用户自己的股票池不受影响。
+- 前端：`FeatureAccessProvider` 接收 `pool_cambrian` 布尔值；`filterVisiblePresetPools` 同时应用本地隐藏与白名单可见性；权限返回前不自动选中大师池，登录/退出后失效的选中会被清除。
+- 服务端：`/api/pools` 的 `poolId=pool_cambrian` 请求在未授权时返回 `403 FEATURE_NOT_AVAILABLE`；`/api/pools/suggest` 命中隐藏预置池时对非白名单账号返回空结果且不回退 AI。其他 `poolId` 或未带 `poolId` 的行情请求不受影响。
+- 配置：默认白名单在 `featureAccessPolicy.mjs`；可用 `FEATURE_WHITELIST_POOL_CAMBIAN` 或 Supabase `feature_access_whitelist`（`feature_key='pool_cambrian'`）追加。前端只拿到布尔值，不接触邮箱。

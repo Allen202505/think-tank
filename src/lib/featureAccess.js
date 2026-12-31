@@ -93,4 +93,13 @@ export async function getPoolLevelsForRequest(request, poolId, { resolveUser = g
   return MASTER_POOL_LEVELS.pool_cambrian || null;
 }
 
+/**
+ * 预置选股池的可见性：`pool_cambrian`（寒武纪的鳄鱼）只对 pool_cambrian 白名单开放；
+ * 其他预置池不受影响。未登录、非白名单或该功能被关闭时返回 false。
+ */
+export async function canAccessPresetPoolForRequest(request, poolId, { resolveUser = getRequestUser } = {}) {
+  if (String(poolId || '') !== 'pool_cambrian') return true;
+  return canAccessFeatureForRequest(request, FEATURE_KEYS.POOL_CAMBIAN, { resolveUser });
+}
+
 export { FEATURE_KEYS };

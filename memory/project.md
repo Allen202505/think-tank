@@ -1,5 +1,9 @@
 # 项目基本信息
 
+## 寒武纪的鳄鱼预置池白名单可见性（2026-12-31）
+
+「大师的选股池」里的寒武纪的鳄鱼预置池改由 `pool_cambrian` 白名单控制：默认只对管理员登录账号可见；未登录/其他账号在大师股票池列表看不到它，移动端首页也无鱼池指数卡。`/api/pools` 的该池请求与 `/api/pools/suggest` 的预置匹配都按同一白名单拒绝。四档价位仍由 `pool_levels` 独立控制，其他预置池、我的股票池不变。配置：`FEATURE_WHITELIST_POOL_CAMBIAN` 或 Supabase `feature_access_whitelist`；详见 PRD 27.6、QA 第 54 节。
+
 ## 公司深度调研 · v3
 
 2026-12-28 晚按用户确认改为输入驱动的十步分析。入口 /?tab=toolbox&tool=company-research&symbol=六位代码；首次生成、共享缓存、历史复用，旧 report URL 回退 symbol。已推 main 并上线 v3（含 9f21731 比较符校验修复）。阅读 memory/PRD.md 的 v3 段、QA 53.2/53.3/53.5 与 zhihu-content.md 的 v3 日更协议。知乎发布由本助手进用户 Chrome 已登录账号；DSH 08:30 任务已建，旧 ChatGPT 08:00 任务已通过 web 暂停。research-feed 不能合入 main。

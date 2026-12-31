@@ -4,7 +4,7 @@ import { resolveSymbols, getYahoo, getQuote } from '../chat/marketData.js';
 import { getClientIp, rateLimit, limitResponse } from '../../../lib/rateLimit';
 import { mergeQuoteIntoBars, parseEastmoneyQuotePayload } from '../../../lib/stockPoolQuote.mjs';
 import { marketOfSecid, ttlForMarket } from './marketTime.js';
-import { getPoolLevelsForRequest } from '../../../lib/featureAccess.js';
+import { canAccessPresetPoolForRequest, featureBlockedResponse, getPoolLevelsForRequest } from '../../../lib/featureAccess.js';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 const EM_ULIST = 'https://push2.eastmoney.com/api/qt/ulist.np/get';
@@ -353,6 +353,8 @@ export async function POST(request) {
 
     const body = await request.json();
     const poolId = String(body.poolId || '').trim();
+    // 寒武纪的鳄鱼选股池只对 pool_cambrian 白名单账号开放；其他预置池/个人池不受影响。
+    if (!(await canAccessPresetPoolForRequest(request, poolId))) return featureBlockedResponse('该选股池');
     const poolLevelsPromise = poolId === 'pool_cambrian'
       ? getPoolLevelsForRequest(request, poolId)
       : Promise.resolve(null);

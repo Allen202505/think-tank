@@ -145,23 +145,25 @@ ALIPAY_GATEWAY=https://openapi.alipay.com/gateway.do
 - 只有与实际业务及经营场景匹配且已获批的支付产品才可配置。现有微信 Native 适合电脑端扫码，支付宝实现为当面付预下单。手机同机支付和支付宝网站收银台需另行适配。
 - 先核验收费功能边界、使用协议、退款流程、商户资质、支付回调和对账，再打开生产入口。未配置渠道时无法创建真实订单。核对 `membership_orders.status`、`paid_at`、`provider_trade_no` 和 `membership_accounts.membership_expires_at`，重复通知不得重复延长。
 
-### 功能白名单（选股池价位 / 缠中说禅 / 大师实盘联赛）
+### 功能白名单（选股池 / 缠中说禅 / 大师实盘联赛）
 
 以下功能只对白名单中的已登录用户开放：
 
+- `pool_cambrian`：寒武纪的鳄鱼预置池（大师股票池列表、移动端鱼池指数、`/api/pools` 的该池请求、`/api/pools/suggest` 预置匹配）；
 - `pool_levels`：寒武纪鱼池入场/重仓/第一次止盈/第二次止盈价格；
 - `zen_short`：缠中说禅 · 看短线和 `/api/zen`；
 - `master_league`：大师实盘联赛入口和 `/api/master-league`、`/api/master-league/commentary`（GET）、`/api/master-league/tools`。
 
-1. 在 Supabase SQL Editor 执行 `supabase/feature_access.sql`，创建 `feature_access_whitelist` 表；脚本已加入三个 feature_key 的 `zhh0551@gmail.com`。
+1. 在 Supabase SQL Editor 执行 `supabase/feature_access.sql`，创建 `feature_access_whitelist` 表；脚本已加入四个 feature_key 的 `zhh0551@gmail.com`。
 2. 可在 `.env.production` 增加服务端配置（不要加 `NEXT_PUBLIC_` 前缀）：
    ```bash
    FEATURE_WHITELIST_POOL_LEVELS=zhh0551@gmail.com
+   FEATURE_WHITELIST_POOL_CAMBIAN=zhh0551@gmail.com
    FEATURE_WHITELIST_ZEN_SHORT=zhh0551@gmail.com
    FEATURE_WHITELIST_MASTER_LEAGUE=zhh0551@gmail.com
    ```
 3. 数据库表按 `feature_key`、`email`、`enabled` 管理；新增后约 1 分钟内生效（服务端缓存 60 秒）。
-4. 未登录、非白名单用户看不到入口，也不能通过深链打开；受限 API 返回 `403 FEATURE_NOT_AVAILABLE`。合规模式下这两个功能仍按合规策略对所有账号隐藏/拦截。
+4. 未登录、非白名单用户看不到入口，也不能通过深链打开；受限 API 返回 `403 FEATURE_NOT_AVAILABLE`。合规模式下这些功能仍按合规策略对所有账号隐藏/拦截。
 5. 大师联赛内部任务使用 `x-master-league-internal` 头访问数据，生产值为 `CRON_SECRET`，浏览器用户不会持有该凭据。白名单邮箱和价位数据不会进入前端 bundle。
 
 历史赞助接口与会员订单隔离，当前页面不调用。

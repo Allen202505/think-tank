@@ -8,12 +8,13 @@ import useMobileDetail from './useMobileDetail';
 import ModuleHero from './ModuleHero';
 import { ensureAiReady, getAiConfig } from '../lib/aiGate';
 import { compareSortValues } from '../lib/tableSort.mjs';
-import { normalizePoolFreezeCount, removeSymbolFromPool, STOCK_POOL_FREEZE_OPTIONS } from '../lib/stockPoolUi.mjs';
+import { filterVisiblePresetPools, normalizePoolFreezeCount, removeSymbolFromPool, STOCK_POOL_FREEZE_OPTIONS } from '../lib/stockPoolUi.mjs';
 
 import { loadUserPoolsLocal as loadUserPools, saveUserPoolsLocal as saveUserPools, fetchPoolsServer, syncPoolsOnLogin, upsertPoolServer, deletePoolServer } from '../lib/userPools';
 import { useAuth } from '../lib/authProvider';
 import { membershipAuthHeaders, membershipFetch } from '../lib/membershipClient';
 import { useComplianceMode } from './ComplianceModeProvider';
+import { useFeatureAccess } from './FeatureAccessProvider';
 
 const HIDDEN_KEY = 'thinktank_hidden_presets';
 function loadHiddenPresets() {
@@ -308,6 +309,8 @@ function fmtLevel(v) {
 export default function StockPools({ fishRequest = 0 }) {
   const { user, loading: authLoading } = useAuth();
   const { enabled: complianceMode } = useComplianceMode();
+  const { ready: featureAccessReady, features: featureAccess } = useFeatureAccess();
+  const canSeeCambrian = Boolean(featureAccess.pool_cambrian);
   const [userPools, setUserPools] = useState([]);
   const [activeId, setActiveId] = useState(null); // 默认选中列表第一项（hydration 完成后设置）
   const [importOpen, setImportOpen] = useState(false);
@@ -353,7 +356,12 @@ export default function StockPools({ fishRequest = 0 }) {
   const [hydrated, setHydrated] = useState(false);
   const lastAuthIdRef = useRef(undefined);
 
-  const masterPools = complianceMode ? [] : PRESET_POOLS.filter((p) => !hiddenPresetIds.includes(p.id)); // 大师的股票池（可隐藏）
+  // 大师的股票池：本地隐藏 + 服务端白名单（寒武纪的鳄鱼仅 features.pool_cambrian 可见）
+  const visiblePresetPools = useMemo(
+    () => filterVisiblePresetPools(PRESET_POOLS, { canSeeCambrian, hiddenIds: hiddenPresetIds }),
+    [canSeeCambrian, hiddenPresetIds],
+  );
+  const masterPools = complianceMode ? [] : visiblePresetPools;
   const pools = poolTab === 'mine' ? userPools : masterPools; // 页签：我的股票池 / 大师的股票池
   const active = pools.find((p) => p.id === activeId) || null;
 
@@ -371,7 +379,7 @@ export default function StockPools({ fishRequest = 0 }) {
     setReviewOpen(false);
     const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
     if (isMobile) { setActiveId(null); setDetail(null); return; } // 移动端切页签先看列表
-    const list = t === 'mine' ? userPools : PRESET_POOLS.filter((p) => !hiddenPresetIds.includes(p.id));
+    const list = t === 'mine' ? userPools : visiblePresetPools;
     if (!list.some((p) => p.id === activeId)) {
       setActiveId(list.length ? list[0].id : null);
       setDetail(null);
@@ -432,20 +440,30 @@ export default function StockPools({ fishRequest = 0 }) {
   const lastFishRequest = useRef(0);
   useEffect(() => {
     if (!hydrated || !fishRequest || lastFishRequest.current === fishRequest) return;
+    if (complianceMode || !canSeeCambrian || hiddenPresetIds.includes('pool_cambrian') || window.innerWidth > 900) return;
     lastFishRequest.current = fishRequest;
-    if (complianceMode || hiddenPresetIds.includes('pool_cambrian') || window.innerWidth > 900) return;
     setPoolTab('master');
     setActiveId('pool_cambrian');
     setDays('today');
     window.scrollTo(0, 0);
-  }, [fishRequest, hydrated, complianceMode, hiddenPresetIds]);
+  }, [fishRequest, hydrated, complianceMode, canSeeCambrian, hiddenPresetIds]);
 
   // 默认选中列表第一项；当前选中项被删除/隐藏时，也自动落到列表第一项
   useEffect(() => {
     if (!hydrated) return; // 等本地池子加载完成后再设默认，避免刷新后固定落在预置池（如巴菲特）上
+    // 等白名单可见性返回后再自动选中，避免管理员的首选池从寒武纪池跳成其他池
+    if (poolTab === 'master' && !featureAccessReady) return;
     const isMobile = typeof window !== 'undefined' && window.innerWidth <= 900;
     if (isMobile) return; // 移动端不自动选中：先展示列表，点进才看详情
     if (pools.length && !pools.find((p) => p.id === activeId)) setActiveId(pools[0].id);
+  }, [pools, activeId, hydrated, poolTab, featureAccessReady]);
+
+  // 可见性/白名单变化（登录、退出）后，已选中的池子若不再可见则清除选中
+  useEffect(() => {
+    if (!hydrated || !activeId) return;
+    if (pools.some((p) => p.id === activeId)) return;
+    setActiveId(null);
+    setDetail(null);
   }, [pools, activeId, hydrated]);
 
   const loadSeq = useRef(0); // 请求序号：丢弃过期响应，避免大池子加载慢时旧数据覆盖新选中的池子

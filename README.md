@@ -49,21 +49,22 @@ npm run dev:compliance  # 合规预览版
 - 上线应先在 Supabase 执行 [会员迁移](supabase/membership.sql)，再设置 `MEMBERSHIP_STORE=supabase`、`MEMBERSHIP_TEST_MODE=0`，核实经营资质与收款方式，人工发码配置管理员 UUID，在线支付另需商户及 HTTPS 回调。详见 [部署说明](DEPLOY.md)。网站暂未验证真实支付。
 - `GET /api/membership/status` 返回可用渠道和体验次数，`POST /api/membership/orders` 创建订单，`GET /api/membership/orders/[id]` 限本人查询。在线支付以验签通知为准，人工发码以管理员核账和服务端核销为准。
 
-## 服务端功能白名单（选股池价位 / 缠中说禅 / 大师实盘联赛）
+## 服务端功能白名单（选股池 / 缠中说禅 / 大师实盘联赛）
 
 以下功能只对白名单中的已登录用户开放，默认包含 `zhh0551@gmail.com`：
 
-- **大师的选股池 / 寒武纪的鳄鱼**：入场价格、重仓价格、第一次止盈价格、第二次止盈价格；
+- **寒武纪的鳄鱼预置池（`pool_cambrian`）**：大师的股票池列表入口、移动端鱼池指数、`/api/pools` 与 `/api/pools/suggest` 对该池的请求；其他预置池和用户自己的股票池不受影响；
+- **大师的选股池四档价位（`pool_levels`）**：入场价格、重仓价格、第一次止盈价格、第二次止盈价格；
 - **缠中说禅 · 看短线**：左侧功能箱的「缠中说禅」Tab 及 `/api/zen`；
 - **大师实盘联赛**：侧栏/移动端入口、`/api/master-league`、`/api/master-league/commentary`（GET）及联赛工具接口。
 
 实现规则：
 
 - 白名单判定全部在服务端完成；前端只请求 `/api/features/access` 获取布尔可见性，不接触白名单邮箱。
-- 默认白名单写在 `src/lib/featureAccessPolicy.mjs`；可用服务端环境变量 `FEATURE_WHITELIST_POOL_LEVELS`、`FEATURE_WHITELIST_ZEN_SHORT`、`FEATURE_WHITELIST_MASTER_LEAGUE` 追加。
-- 也可在 Supabase 执行 [`supabase/feature_access.sql`](./supabase/feature_access.sql) 创建 `feature_access_whitelist` 表，按 `feature_key='pool_levels' | 'zen_short' | 'master_league'` 管理邮箱；服务端缓存 60 秒。
+- 默认白名单写在 `src/lib/featureAccessPolicy.mjs`；可用服务端环境变量 `FEATURE_WHITELIST_POOL_LEVELS`、`FEATURE_WHITELIST_POOL_CAMBIAN`、`FEATURE_WHITELIST_ZEN_SHORT`、`FEATURE_WHITELIST_MASTER_LEAGUE` 追加。
+- 也可在 Supabase 执行 [`supabase/feature_access.sql`](./supabase/feature_access.sql) 创建 `feature_access_whitelist` 表，按 `feature_key='pool_levels' | 'pool_cambrian' | 'zen_short' | 'master_league'` 管理邮箱；服务端缓存 60 秒。
 - 未登录、非白名单用户看不到入口，也不能通过深链打开；直接调用受限 API 返回 `403 FEATURE_NOT_AVAILABLE`。
-- 合规模式 `COMPLIANCE_MODE=1` 下，这两个功能仍按合规策略对所有账号隐藏/拦截；白名单只在完整版 `COMPLIANCE_MODE=0` 下控制可见性。
+- 合规模式 `COMPLIANCE_MODE=1` 下，这些功能仍按合规策略对所有账号隐藏/拦截；白名单只在完整版 `COMPLIANCE_MODE=0` 下控制可见性。
 - 选股池四档价位数据已从客户端 `masterPools.js` 移出，只保存在服务端 `masterPoolLevels.server.mjs`。
 
 ## 微信联系入口

@@ -6,6 +6,7 @@ import { membershipAuthHeaders } from '../lib/membershipClient';
 
 const EMPTY_FEATURES = Object.freeze({
   pool_levels: false,
+  pool_cambrian: false,
   zen_short: false,
   master_league: false,
 });
@@ -18,6 +19,7 @@ const FeatureAccessContext = createContext({
 function normalizeFeatures(value) {
   return {
     pool_levels: Boolean(value?.pool_levels),
+    pool_cambrian: Boolean(value?.pool_cambrian),
     zen_short: Boolean(value?.zen_short),
     master_league: Boolean(value?.master_league),
   };

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronRight, RefreshCw } from 'lucide-react';
 import { useComplianceMode } from './ComplianceModeProvider';
+import { useFeatureAccess } from './FeatureAccessProvider';
 import { fishSnapshot, dewaterSnapshot, marketQuestion } from '../lib/mobileMarket.mjs';
 
 let pendingFish;
@@ -82,6 +83,8 @@ function Preview({ title, data, children, onOpen, onRetry }) {
 
 export default function MobileMarkets({ onMarketIdea, home, onSwitch, openFish }) {
   const { enabled: compliance } = useComplianceMode();
+  const { ready: featureAccessReady, features: featureAccess } = useFeatureAccess();
+  const canSeeCambrian = Boolean(featureAccess.pool_cambrian);
   const [active, setActive] = useState(false);
   const [showFish, setShowFish] = useState(false);
   const [retryIndex, setRetryIndex] = useState(0);
@@ -95,12 +98,13 @@ export default function MobileMarkets({ onMarketIdea, home, onSwitch, openFish }
       if (!visible) return;
       let hidden = [];
       try { hidden = JSON.parse(localStorage.getItem('thinktank_hidden_presets') || '[]'); } catch { /* defaults */ }
-      setShowFish(!compliance && !(Array.isArray(hidden) && hidden.includes('pool_cambrian')));
+      // 寒武纪鱼池只对 pool_cambrian 白名单账号展示；未登录/其他账号不请求也不显示鱼池指数
+      setShowFish(featureAccessReady && canSeeCambrian && !compliance && !(Array.isArray(hidden) && hidden.includes('pool_cambrian')));
     };
     sync();
     media.addEventListener('change', sync);
     return () => media.removeEventListener('change', sync);
-  }, [home, compliance]);
+  }, [home, compliance, featureAccessReady, canSeeCambrian]);
   const index = usePreview(active, indexPreview, retryIndex);
   const fish = usePreview(active && showFish, fishPreview, retryFish);
   useEffect(() => {

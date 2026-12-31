@@ -1,5 +1,12 @@
 # 系统架构
 
+## 寒武纪的鳄鱼预置池白名单可见性（2026-12-31）
+
+- 白名单：`featureAccessPolicy.mjs` 新增 `FEATURE_KEYS.POOL_CAMBIAN='pool_cambrian'`，默认与 `pool_levels` 同一管理员账号，环境变量 `FEATURE_WHITELIST_POOL_CAMBIAN`，Supabase 表 `feature_access_whitelist` 同 `feature_key`；`/api/features/access` 仅返回布尔值，`FeatureAccessProvider` 暴露 `features.pool_cambrian`。
+- 服务端：`featureAccess.js` 新增 `canAccessPresetPoolForRequest(request, poolId)`（非 `pool_cambrian` 一律放行）。`POST /api/pools` 在解析后先校验 poolId 可见性，未授权返回 `403 FEATURE_NOT_AVAILABLE`；`/api/pools/suggest` 的预置匹配命中隐藏池时对非白名单返回空 `result`，不再回退 AI。`pool_levels` 的四档价位仍由 `getPoolLevelsForRequest` 独立附加。
+- 前端：`stockPoolUi.mjs` 的 `filterVisiblePresetPools(pools,{canSeeCambrian,hiddenIds})` 合并本地隐藏和白名单可见性，`StockPools` 的大师列表/切页签/默认选中/鱼池快捷入池均使用它；等 `featureAccessReady` 再默认选中，可见性变化时清除失效 activeId。`MobileMarkets` 的鱼池指数卡要求 `featureAccessReady && features.pool_cambrian`，未授权不请求鱼池行情。
+- 文档/数据：`supabase/feature_access.sql` 增加 `pool_cambrian` 默认行，README、DEPLOY、.env.example 同步；`src/data/masterPools.js` 仍含公开池名单（可见性门控在 UI/API，价位数据仍只在服务端）。
+
 ## 公司深度调研 · v3（2026-12-28 本地实现）
 
 CompanyResearch（功能箱 company-research）→ POST /api/company-research/analyze（{query, force, chargeKey, aiConfig}）→ resolveSymbols 过滤 A 股 → getFinancials + 东方财富公告列表算 latestReportDate / announcementKey → 共享缓存。缓存新鲜且未换财报/公告时直接返回 cached:true，不进入会员扣费；未命中才走 withMembershipRoute（company_research 10 积分 / 试用）→ getQuoteContextInfo 快照 → DeepSeek 生成 v3 十步 JSON → companyAnalysisSchema 校验（失败重试一次）→ `.data/company-research-cache.json`。缓存 7 天过期，按股票只留最近一次、最多 60 只。Docker Compose 用 `company_research_cache:/app/data` 命名卷并通过 `COMPANY_RESEARCH_CACHE_FILE` 覆盖路径，重建容器仍保留；本地默认 `.data/`。GET /api/company-research/history 返回历史摘要，GET ?symbol= 只读缓存。旧 /research/<代码>-<日期>.html 307 到 symbol 深链；sitemap 列出功能箱和已缓存 symbol URL。页面用 ModuleHero/fnd-layout/fnd-history/mg-btn/mg-card/Dice3D 和主题变量；每步默认结论+方法+图示，details 默认折叠，来源可点。

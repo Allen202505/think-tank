@@ -16,7 +16,7 @@ export async function GET(request) {
       {
         ok: true,
         authenticated: false,
-        features: { pool_levels: false, zen_short: false, master_league: false },
+        features: { pool_levels: false, pool_cambrian: false, zen_short: false, master_league: false },
       },
       { headers: { 'Cache-Control': 'no-store' } },
     );

@@ -10,14 +10,19 @@ import {
   parseWhitelistEmails,
 } from '../src/lib/featureAccessPolicy.mjs';
 import { MASTER_POOL_LEVELS } from '../src/lib/masterPoolLevels.server.mjs';
-import { getFeatureAccessMapForRequest, getPoolLevelsForRequest } from '../src/lib/featureAccess.js';
+import { canAccessPresetPoolForRequest, getFeatureAccessMapForRequest, getPoolLevelsForRequest } from '../src/lib/featureAccess.js';
 import { getMasterLeagueInternalHeaders, isMasterLeagueInternalRequest } from '../src/lib/masterLeagueInternalAuth.mjs';
 
-test('功能白名单：默认只允许 zhh0551@gmail.com，三个功能都支持环境变量与数据库补充', () => {
-  const features = [FEATURE_KEYS.POOL_LEVELS, FEATURE_KEYS.ZEN_SHORT, FEATURE_KEYS.MASTER_LEAGUE];
+test('功能白名单：默认只允许 zhh0551@gmail.com，四个功能都支持环境变量与数据库补充', () => {
+  const features = [FEATURE_KEYS.POOL_LEVELS, FEATURE_KEYS.POOL_CAMBIAN, FEATURE_KEYS.ZEN_SHORT, FEATURE_KEYS.MASTER_LEAGUE];
   assert.deepEqual(
     features.map(getWhitelistEnvKey),
-    ['FEATURE_WHITELIST_POOL_LEVELS', 'FEATURE_WHITELIST_ZEN_SHORT', 'FEATURE_WHITELIST_MASTER_LEAGUE'],
+    [
+      'FEATURE_WHITELIST_POOL_LEVELS',
+      'FEATURE_WHITELIST_POOL_CAMBIAN',
+      'FEATURE_WHITELIST_ZEN_SHORT',
+      'FEATURE_WHITELIST_MASTER_LEAGUE',
+    ],
   );
   for (const feature of features) {
     assert.equal(isEmailWhitelisted('zhh0551@gmail.com', feature), true, feature);
@@ -41,6 +46,20 @@ test('功能白名单：默认只允许 zhh0551@gmail.com，三个功能都支�
     'c@example.com',
   ]);
   assert.equal(normalizeEmail('  Test@Example.COM '), 'test@example.com');
+});
+
+test('寒武纪的鳄鱼选股池可见性：匿名/非白名单拒绝，白名单登录账号允许，其他预置池不受影响', async () => {
+  const req = new Request('http://localhost/api/pools', { method: 'POST' });
+  assert.equal(await canAccessPresetPoolForRequest(req, 'pool_cambrian', { resolveUser: async () => null }), false);
+  assert.equal(
+    await canAccessPresetPoolForRequest(req, 'pool_cambrian', { resolveUser: async () => ({ id: 'other', email: 'other@example.com' }) }),
+    false,
+  );
+  assert.equal(
+    await canAccessPresetPoolForRequest(req, 'pool_cambrian', { resolveUser: async () => ({ id: 'owner', email: 'zhh0551@gmail.com' }) }),
+    true,
+  );
+  assert.equal(await canAccessPresetPoolForRequest(req, 'pool_buffett', { resolveUser: async () => null }), true);
 });
 
 test('选股池四档价位：服务端有数据，客户端数据文件不含 levels/tp1', async () => {
@@ -90,13 +109,14 @@ test('选股池 API 只通过服务端 helper 附带白名单价位，匿名请�
   assert.equal(wrongPool, null);
 });
 
-test('功能访问 map：只返回布尔值；缠中说禅与大师联赛默认跟随 zhh0551@gmail.com', async () => {
+test('功能访问 map：只返回布尔值；四个白名单功能默认跟随 zhh0551@gmail.com', async () => {
   const req = new Request('http://localhost/api/features/access');
   const allowed = await getFeatureAccessMapForRequest(req, {
     resolveUser: async () => ({ id: 'owner', email: 'zhh0551@gmail.com' }),
   });
   assert.equal(allowed.authenticated, true);
   assert.equal(allowed.features.pool_levels, true);
+  assert.equal(allowed.features.pool_cambrian, true);
   assert.equal(allowed.features.zen_short, true);
   assert.equal(allowed.features.master_league, true);
   assert.equal(JSON.stringify(allowed).includes('zhh0551@gmail.com'), false);
@@ -105,11 +125,23 @@ test('功能访问 map：只返回布尔值；缠中说禅与大师联赛默认�
     resolveUser: async () => ({ id: 'other', email: 'other@example.com' }),
   });
   assert.equal(denied.authenticated, true);
-  assert.deepEqual(denied.features, { pool_levels: false, zen_short: false, master_league: false });
+  assert.deepEqual(denied.features, { pool_levels: false, pool_cambrian: false, zen_short: false, master_league: false });
 
   const anonymous = await getFeatureAccessMapForRequest(req, { resolveUser: async () => null });
   assert.equal(anonymous.authenticated, false);
-  assert.deepEqual(anonymous.features, { pool_levels: false, zen_short: false, master_league: false });
+  assert.deepEqual(anonymous.features, { pool_levels: false, pool_cambrian: false, zen_short: false, master_league: false });
+});
+
+test('选股池可见性接入：列表按白名单过滤，/api/pools 与 suggest 拒绝隐藏池的白名单外请求', async () => {
+  const poolsSource = await fs.readFile(path.join(process.cwd(), 'src/components/StockPools.js'), 'utf8');
+  assert.match(poolsSource, /filterVisiblePresetPools\(PRESET_POOLS, \{ canSeeCambrian/);
+  assert.match(poolsSource, /featureAccess\.pool_cambrian/);
+  const marketsSource = await fs.readFile(path.join(process.cwd(), 'src/components/MobileMarkets.js'), 'utf8');
+  assert.match(marketsSource, /featureAccessReady && canSeeCambrian/);
+  const routeSource = await fs.readFile(path.join(process.cwd(), 'src/app/api/pools/route.js'), 'utf8');
+  assert.match(routeSource, /canAccessPresetPoolForRequest\(request, poolId\)/);
+  const suggestSource = await fs.readFile(path.join(process.cwd(), 'src/app/api/pools/suggest/route.js'), 'utf8');
+  assert.match(suggestSource, /canAccessPresetPoolForRequest\(request, preset\.id\)/);
 });
 
 test('大师联赛内部任务凭据：生产要求 CRON_SECRET，本地使用 local 头', () => {

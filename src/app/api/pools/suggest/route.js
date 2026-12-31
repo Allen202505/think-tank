@@ -6,6 +6,7 @@ import { generateJson } from '../../../../lib/ai';
 import { getClientIp, rateLimit, limitResponse, guardFreeDaily, quotaResponse } from '../../../../lib/rateLimit';
 import { PRESET_POOLS } from '../../../../data/masterPools';
 import { isComplianceModeEnabled, complianceBlockedResponse } from '../../../../lib/complianceMode';
+import { canAccessPresetPoolForRequest } from '../../../../lib/featureAccess.js';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36';
 
@@ -74,6 +75,10 @@ async function handlePost(request) {
     // 预置池大师：直接返回公开资料整理的真实持仓
     const preset = matchPreset(query);
     if (preset) {
+      // 隐藏的预置池（寒武纪的鳄鱼）仅白名单账号可检索；其他账号按「未检索到」处理，不回退到 AI 猜测。
+      if (!(await canAccessPresetPoolForRequest(request, preset.id))) {
+        return Response.json({ ok: true, result: { name: '', source: '', stocks: [] } });
+      }
       const valid = await validateCodes(preset.symbols);
       const stocks = preset.symbols.map((code) => ({
         code,

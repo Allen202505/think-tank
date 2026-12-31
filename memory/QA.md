@@ -1,7 +1,7 @@
 # 大师吵股 · 功能说明与回归测试手册
 
 > 适用版本：`main` 分支  
-> 最近更新：2026-12-25
+> 最近更新：2026-12-31
 > 用途：功能交接、发布前检查、线上问题复现、后续优化后的快速回归。
 
 ---
@@ -31,6 +31,7 @@
 - [x] `npm run build` 通过；构建编译、类型检查和 34 个静态页面生成通过，仅保留既有 `pdf.worker.mjs` 两条 warning 与 Next.js 安全升级提示。
 - [x] 合规预览版：`npm test` 158/158 通过；`npm run build` 通过；合规模式保留 6 个一级入口和 4 个功能箱 Tab，隐藏 4 个指定模块，研究接口输出无买卖结论，关闭开关恢复完整版（详见第 31 节）。
 - [x] 缠中说禅与大师实盘联赛白名单（2026-12-20）：完整版下非白名单/未登录用户看不到这两个入口且 API 返回 403；白名单用户可见并打开；深链回退和移动端功能大厅过滤正常；内部 cron 凭据不受影响（详见第 38 节）。
+- [x] 寒武纪的鳄鱼预置池白名单（2026-12-31）：匿名/非白名单看不到大师股票池里的该池和移动端鱼池指数，`/api/pools` 该池请求 403；白名单账号可见、能打开并默认选中；其他预置池不受影响（详见第 54 节）。
 - [x] 整体体验回归（2026-12-19）：桌面 1440px / 移动 390×844 下六个入口与功能箱四 Tab 无溢出、无控制台错误；修复移动端大师PK 输入卡被底栏遮挡、提示条过高、基础面团队卡片文字拥挤；四类真实 AI 流程跑通（详见第 32 节）。
 - [x] 段永平头像为 `public/avatars/duan.jpg`，规格 1024×1024，站点各入口显示新照片。
 - [x] 大师头像统一携带 `?v=11`，升级头像后浏览器与 CDN 不再复用旧缓存。
@@ -472,6 +473,7 @@ H5 顶栏为首页和大师 PK，首页按「快捷讨论、市场速览、我�
 - 表格所有非价位表头提供上下双箭头：▲ 直接升序，▼ 直接降序；再次点击当前方向恢复原始顺序。
 - “区间涨幅”按带符号数值排序：▼ 从高到低，▲ 从低到高；正值与负值不会混排；空值始终在末尾。
 - 寒武纪池的入场价格、重仓价格、第一次止盈价格、第二次止盈价格均可升降序排序。
+- 寒武纪的鳄鱼预置池受 `pool_cambrian` 白名单控制：未授权时大师股票池列表不显示该池，移动端首页不显示「鱼池指数」卡且不请求鱼池行情；`/api/pools` 的 `poolId=pool_cambrian` 请求返回 403，`/api/pools/suggest` 命中该池返回空结果。白名单账号可见并可打开；本地隐藏、其他预置池与我的股票池不变（第 54 节）。
 - 登录后可云端同步我的股票池；未登录时本地保存。
 - 支持查看自选股新闻。
 - 拉取行情统计和“大师评价我的持仓”时使用单颗 CSS 3D 骰子作为加载动效，骰子位于加载文案上方；原放大镜 spinner 已移除；`prefers-reduced-motion` 下关闭动画。
@@ -505,6 +507,8 @@ H5 顶栏为首页和大师 PK，首页按「快捷讨论、市场速览、我�
 - [x] POOL-17 选股池加载态骰子位于「正在拉取行情与统计…」文案上方，加载容器为纵向排列。
 - [x] POOL-24 指数行情兜底按 secid 取代码：东财 502 时上证指数请求 `q=sh000001` 并返回指数点位，`getQuote({secid:'1.000001'})` 不再返回平安银行价格（`scripts/tencent-quote.test.mjs`）。
 - [x] POOL-25 温度计不被错误行情污染：模拟香港节点（eastmoney 全部 502）直跑 `POST /api/pools`，修复前 `index.last=11.75`、`indexRet=-99.6919%`、`temperature.today=100`（复现线上截屏），修复后 `index.last=3805.29`、`indexRet=-0.2229%`、`temperature.today=67`；报价偏离超过 ±25% 时忽略实时价（`scripts/stock-pool-quote.test.mjs`）。
+- [x] POOL-26 大师股票池的寒武纪的鳄鱼只对 `pool_cambrian` 白名单可见：匿名/非白名单只有其余 5 个预置池；白名单账号可见、默认选中、可打开 68 只；移动端鱼池指数同门控。
+- [x] POOL-27 可见性服务端边界：匿名/非白名单 `POST /api/pools {poolId:"pool_cambrian"}` → `403 FEATURE_NOT_AVAILABLE`；suggest 命中隐藏池返回空结果；匿名 `pool_buffett` 仍 200 且无 `levels`。
 
 ---
 
@@ -1897,7 +1901,7 @@ npx next start -p 3210
 - [x] OPT-02 模块内 loading：Munger、缠中说禅、纳瓦尔、供应链、行业周期 loading 代码均使用 `Dice3D`；基础面与联赛原有骰子保留。
 - [x] WL-01 白名单策略：默认 `zhh0551@gmail.com`（大小写不敏感）返回 true；其他邮箱默认 false；环境变量/数据库邮箱可补充。
 - [x] WL-02 服务端数据：`MASTER_POOL_LEVELS.pool_cambrian` 含 66 只价位记录；`src/data/masterPools.js` 不含 `levels`、`tp1`、`tp2`。
-- [x] WL-03 API 匿名：`POST /api/pools {poolId:"pool_cambrian"}` 返回 `ok:true` 且 `result.levels` 不存在；前端匿名表格没有入场/重仓/两次止盈四列。
+- [x] WL-03 API 匿名：`POST /api/pools {poolId:"pool_cambrian"}` 自 2026-12-31 起返回 `403 FEATURE_NOT_AVAILABLE`（不含 `result.levels`）；匿名进大师股票池已看不到该池。此前的「匿名可读行情但不含 levels」由第 54 节的可见性白名单取代。
 - [x] WL-04 白名单分支：测试注入 `zhh0551@gmail.com` 用户时 helper 返回 `levels`（`000554.entry=6.5,tp1=20`）；注入其他邮箱返回 null。
 - [x] WL-05 前端静态安全：`.next/static` 中不存在白名单邮箱 `zhh0551@gmail.com`，也不存在受限价位数据模式。
 - [x] RWD-01 结果打赏：选股池结果底部居中展示打赏区（「♥ 打赏支持」按钮在上、「如果这个结果对你有帮助」在下），点击后打开「打赏支持本站」弹窗，复用微信收款码；滚动锁正常。
@@ -2249,3 +2253,37 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] Chrome 已登录的知乎创作中心可读，最近一篇为中钢国际（10 小时前），文章链接仍指向旧独立站。未发布新稿，也未修改旧文章。
 - [ ] P0：v3 上线后把知乎文章链接改为主站 symbol 地址；未发布新稿或修改旧文章前先确认。
 - [ ] P0：建立并验证每日自动发布（本助手进已登录 Chrome），按日期去重、不重复发。
+
+## 54. 寒武纪的鳄鱼预置池白名单可见性（2026-12-31）
+
+### 功能细节
+
+- `pool_cambrian` 是新的功能白名单键（默认与 `pool_levels` 同一个管理员账号）：控制「大师的选股池」的寒武纪的鳄鱼预置池是否可见。默认白名单在 `src/lib/featureAccessPolicy.mjs`，支持 `FEATURE_WHITELIST_POOL_CAMBIAN` 和 Supabase `feature_access_whitelist` 的 `feature_key='pool_cambrian'`；前端只收到 `/api/features/access` 的布尔值 `features.pool_cambrian`。
+- 大师股票池列表（桌面/手机）在未授权时不显示该池，用 `filterVisiblePresetPools` 合并本地隐藏与白名单可见性；等 `featureAccessReady` 后再默认选中，登录/退出或可见性变化会清除失效的选中。其他预置池、我的股票池、本地隐藏规则不变。
+- 移动端首页「鱼池指数」卡只在授权时显示并请求鱼池行情，未授权不请求；点鱼池卡定位到该池。四档价位仍由 `pool_levels` 独立判定，不因池可见而自动放开。
+- 服务端边界：`/api/pools` 对 `poolId=pool_cambrian` 的未授权请求返回 `403 FEATURE_NOT_AVAILABLE`；`/api/pools/suggest` 的预置匹配命中该池时对未授权返回空 `result` 且不回退 AI；其他 `poolId`、未带 `poolId` 的行情请求不受影响。`src/data/masterPools.js` 仍保留公开池名单，可见性门控在 UI/API。
+
+### 回归用例
+
+- [x] POOLV-01 `scripts/feature-access.test.mjs`：`pool_cambrian` 默认白名单命中管理员邮箱（大小写不敏感）、其他邮箱/匿名 false；环境变量 `FEATURE_WHITELIST_POOL_CAMBIAN` 可补充；`/api/features/access` 的 map 四个键只返回布尔值，非白名单为 `pool_levels/pool_cambrian/zen_short/master_league` 全 false。
+- [x] POOLV-02 `canAccessPresetPoolForRequest`：匿名与非白名单对 `pool_cambrian` false、白名单 true；`pool_buffett` 匿名 true。
+- [x] POOLV-03 `filterVisiblePresetPools`：无权限只留其他池；授权后露出寒武纪池在首位；本地隐藏仍生效（`scripts/stock-pools.test.mjs`）。
+- [x] POOLV-04 本地 3290 匿名：`/api/features/access` `pool_cambrian=false`；`POST /api/pools {poolId:"pool_cambrian"}` → 403；大师股票池只有 5 个预置池，无寒武纪的鳄鱼。
+- [x] POOLV-05 本地 3291（测试身份 + 临时白名单）：可见寒武纪的鳄鱼且默认选中（68 只）；移动端鱼池指数可见（-0.01%、温度 47），点入 `?tab=pools` 后 `.sp-pool.active` 为寒武纪的鳄鱼。
+- [x] POOLV-06 本地 3291 非白名单测试身份：列表恢复 5 个池、无寒武纪的鳄鱼；390 首页无鱼池指数、无鱼池行情请求。
+- [x] POOLV-07 本地 suggest：非白名单搜「寒武纪的鳄鱼」→ `{name:"",source:"",stocks:[]}`（不回退 AI）；白名单返回预置 68 只。
+- [x] POOLV-08 本地匿名 `pool_buffett` 请求 200、`stocks` 1 只、无 `levels`；说明其他预置池未被误伤。
+- [x] POOLV-09 客户端 bundle：`.next/static` 无白名单邮箱（`grep -rl` 0 个文件）。
+- [x] POOLV-10 `npm test` **212/212** 通过；`npm run build` 通过。
+- [ ] POOLV-11 生产部署后复核：待记录。
+
+### 自动化
+
+```bash
+node --test scripts/feature-access.test.mjs
+node --test scripts/stock-pools.test.mjs
+npm test
+npm run build
+```
+
+覆盖：四键白名单策略、`canAccessPresetPoolForRequest`、列表可见性 helper、前端/路由源码接入断言；本地生产服务用 3290（匿名）与 3291（`MEMBERSHIP_TEST_MODE=1` + 临时 `FEATURE_WHITELIST_POOL_CAMBIAN` 白名单测试身份）实测匿名/白名单/非白名单三态。

@@ -1,5 +1,19 @@
 # 决策记录
 
+## 2026-12-31 · 寒武纪的鳄鱼预置池改为白名单可见
+
+**背景**：用户要求把「大师的选股池」里的「寒武纪的鳄鱼」隐藏，仅其管理员账号可见。
+
+**改动**：
+- 新增 `pool_cambrian` 功能白名单键，默认白名单与 `pool_levels` 相同；支持 `FEATURE_WHITELIST_POOL_CAMBIAN` 环境变量与 Supabase `feature_access_whitelist` 表。`/api/features/access` 返回该布尔值，`FeatureAccessProvider` 接收 `pool_cambrian`。
+- `StockPools` 用 `filterVisiblePresetPools` 过滤大师股票池：未授权不显示寒武纪的鳄鱼（仍保留本地隐藏）；等权限返回后再默认选中，登录/退出可见性变化时清除失效选中。移动端首页「鱼池指数」卡只在授权时显示并发起鱼池请求，点入仍定位到该池。
+- `/api/pools` 对 `poolId=pool_cambrian` 的未授权请求返回 `403 FEATURE_NOT_AVAILABLE`；`/api/pools/suggest` 命中隐藏预置池时对未授权账号返回空结果且不回退到 AI。其他预置池、我的股票池和未带 poolId 的行情请求不受影响。`pool_levels` 的四档价位校验保持独立，只认其自己的白名单。
+- 同步 README、DEPLOY、.env.example、supabase/feature_access.sql；新增 `filterVisiblePresetPools` 与 `canAccessPresetPoolForRequest` 的自动化用例。
+
+**影响范围**：大师的股票池列表（桌面/手机）、移动端首页鱼池指数、`/api/pools` 的 pool_cambrian 分支、`/api/pools/suggest` 预置匹配、功能访问 map。不改其他预置池、个人股票池、四档价位数据、会员/积分和合规开关。
+
+**验证**：`npm test` 212/212、`npm run build` 通过；本地生产服务 3290 匿名 `/api/features/access` 的 `pool_cambrian=false`，`POST /api/pools {poolId:"pool_cambrian"}` 403，大师股票池列表只有 5 个预置池（无寒武纪的鳄鱼），390 首页无鱼池指数；本地 3291 测试身份 + 临时白名单可见并默认选中该池（68 只）、鱼池指数可见且点入后选中该池；非白名单测试身份列表恢复 5 个、无鱼池指数；suggest 分别返回空/预置 68 只。匿名 `pool_buffett` 请求 200 且无 `levels`。`.next/static` 无白名单邮箱。
+
 ## 2026-12-31 · 每日知乎第 3 篇（宁德时代 300750）与 history 超时恢复
 
 08:30 提醒在 08:36 开始执行；09:11 前两次 `/api/company-research/history` 请求超时（curl 28，无字节返回），期间 `/api/health` 1.5 秒 200，生产日志无输出。09:11 重启请求后 1.3 秒返回 3 条，说明是请求链路瞬时异常。history 显示 600519/000928/002408 都 fresh 但均已发过，于是 POST 新生成 300750 宁德时代（HTTP 200，35.4 秒，10 步，fresh 到 2027-01-07），GET 匿名可读 1.9 秒。内容管理确认今天没有新文章；用 Chrome CUA 新标签写《宁德时代营收增56%、净利增32%：毛利率才是关键？》，1598 字，选「包含 AI 辅助创作」、不发布到专栏、关闭送礼物。发布页确认 2026-12-31 09:13 发布，链接经 link.zhihu.com 指向 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=300750`；文章 URL https://zhuanlan.zhihu.com/p/2121896731235434973 。关闭自开标签，恢复原「充值中心」Chrome 标签。本次只更新 memory 与定时任务的超时重试提示，不改站点代码。
