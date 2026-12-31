@@ -14,6 +14,8 @@
 
 **验证**：`npm test` 212/212、`npm run build` 通过；本地生产服务 3290 匿名 `/api/features/access` 的 `pool_cambrian=false`，`POST /api/pools {poolId:"pool_cambrian"}` 403，大师股票池列表只有 5 个预置池（无寒武纪的鳄鱼），390 首页无鱼池指数；本地 3291 测试身份 + 临时白名单可见并默认选中该池（68 只）、鱼池指数可见且点入后选中该池；非白名单测试身份列表恢复 5 个、无鱼池指数；suggest 分别返回空/预置 68 只。匿名 `pool_buffett` 请求 200 且无 `levels`。`.next/static` 无白名单邮箱。
 
+**上线**：`da8fc54` 已推 `origin/main`，腾讯云自动部署完成，生产 `/api/health` 返回 `commit=da8fc54`。生产匿名 `/api/features/access` 为 `pool_cambrian:false`，匿名 `POST /api/pools {poolId:"pool_cambrian"}` 返回 403；线上 `?tab=pools` 无寒武纪的鳄鱼、默认选中巴菲特，390 首页市场速览无鱼池指数。白名单管理员路径由默认白名单单测和本地临时白名单身份验证；未用管理员账号真实登录生产。
+
 ## 2026-12-31 · 每日知乎第 3 篇（宁德时代 300750）与 history 超时恢复
 
 08:30 提醒在 08:36 开始执行；09:11 前两次 `/api/company-research/history` 请求超时（curl 28，无字节返回），期间 `/api/health` 1.5 秒 200，生产日志无输出。09:11 重启请求后 1.3 秒返回 3 条，说明是请求链路瞬时异常。history 显示 600519/000928/002408 都 fresh 但均已发过，于是 POST 新生成 300750 宁德时代（HTTP 200，35.4 秒，10 步，fresh 到 2027-01-07），GET 匿名可读 1.9 秒。内容管理确认今天没有新文章；用 Chrome CUA 新标签写《宁德时代营收增56%、净利增32%：毛利率才是关键？》，1598 字，选「包含 AI 辅助创作」、不发布到专栏、关闭送礼物。发布页确认 2026-12-31 09:13 发布，链接经 link.zhihu.com 指向 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=300750`；文章 URL https://zhuanlan.zhihu.com/p/2121896731235434973 。关闭自开标签，恢复原「充值中心」Chrome 标签。本次只更新 memory 与定时任务的超时重试提示，不改站点代码。

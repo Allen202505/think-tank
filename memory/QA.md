@@ -2275,7 +2275,7 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] POOLV-08 本地匿名 `pool_buffett` 请求 200、`stocks` 1 只、无 `levels`；说明其他预置池未被误伤。
 - [x] POOLV-09 客户端 bundle：`.next/static` 无白名单邮箱（`grep -rl` 0 个文件）。
 - [x] POOLV-10 `npm test` **212/212** 通过；`npm run build` 通过。
-- [ ] POOLV-11 生产部署后复核：待记录。
+- [x] POOLV-11 生产部署 `da8fc54` 后复核：`/api/health` 返回该 commit；匿名 `/api/features/access` `pool_cambrian=false`；匿名 `POST /api/pools {poolId:"pool_cambrian"}` 403；线上 `?tab=pools` 只有 5 个预置池且默认选中巴菲特；390 首页市场速览无鱼池指数。管理员可见路径由默认白名单单测和本地临时白名单身份验证，未用管理员账号真实登录生产。
 
 ### 自动化
 
