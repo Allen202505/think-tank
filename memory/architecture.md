@@ -561,7 +561,7 @@ RootLayout（dynamic，读取 isComplianceModeEnabled）
 
 ## 缠中说禅与大师实盘联赛访问控制（2026-12-20）
 
-- `FeatureAccessProvider` 位于根布局，使用浏览器 Supabase session 请求 `GET /api/features/access`；接口通过 `getRequestUser` 验证登录态并返回 `pool_levels / zen_short / master_league` 的布尔可见性，不返回邮箱或白名单配置。
+- `FeatureAccessProvider` 位于根布局，使用浏览器 Supabase session 请求 `GET /api/features/access`；接口通过 `getRequestUser` 验证登录态并返回 `pool_levels / pool_cambrian / zen_short / master_league` 的布尔可见性（`pool_cambrian` 为 2026-12-31 新增，见上），不返回邮箱或白名单配置。
 - `SidebarNav`、`MobileShell`、`FeatureHall` 在完整版下按 `features.master_league` 隐藏大师实盘联赛；`ToolboxTabs` 按 `features.zen_short` 隐藏缠中说禅；`page.js` 在 URL 深链、切换 Tab 和登录态变化时执行同样的回退/收回逻辑，并在渲染层再次门控 `MasterLeague` / `ZenShortTerm`。
 - 服务端 API：`/api/zen`、`/api/master-league`、`/api/master-league/commentary`（GET）、`/api/master-league/tools` 调用 `canAccessFeatureForRequest` 校验白名单；合规模式优先返回自己的 403 拦截。`MasterLeague`、`ZenShortTerm` 请求带 `membershipAuthHeaders()`，确保服务端能识别登录邮箱。
 - 内部任务：`masterLeagueDecisionJob`、`masterLeagueCommentaryJob`、`/api/master-league/agent` 拉取 `/api/master-league` 时附带 `x-master-league-internal`；生产值来自 `CRON_SECRET`，非生产为 `local`，`/api/master-league` 对内部任务放行，从而不破坏收盘任务。

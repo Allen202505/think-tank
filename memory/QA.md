@@ -1936,7 +1936,7 @@ npx next start -p 3210
 ### 功能细节
 
 - `feature_access_whitelist` 新增 `zen_short`、`master_league` 两个 `feature_key`，默认白名单 `zhh0551@gmail.com`；支持 `FEATURE_WHITELIST_ZEN_SHORT` / `FEATURE_WHITELIST_MASTER_LEAGUE` 和数据库配置。
-- `FeatureAccessProvider` 在根布局请求 `GET /api/features/access`，只接收 `pool_levels / zen_short / master_league` 三个布尔值；不向前端返回邮箱或白名单配置。
+- `FeatureAccessProvider` 在根布局请求 `GET /api/features/access`，只接收 `pool_levels / pool_cambrian / zen_short / master_league` 四个布尔值（`pool_cambrian` 为 2026-12-31 新增，见第 54 节）；不向前端返回邮箱或白名单配置。
 - 完整版 `COMPLIANCE_MODE=0`：侧栏、H5 目录和搜索按 `master_league` 隐藏大师实盘联赛；功能箱 Tab 按 `zen_short` 隐藏缠中说禅；`page.js` 在 URL 深链、切换 Tab 和登录态变化时做二次门控与回退。
 - 合规版 `COMPLIANCE_MODE=1`：这两个功能仍按合规策略对所有账号隐藏/拦截，不因白名单而放开。
 - API：`/api/zen`、`/api/master-league`（GET）、`/api/master-league/commentary`（GET）、`/api/master-league/tools` 对未授权请求返回 `403 FEATURE_NOT_AVAILABLE`；合规拦截优先。
