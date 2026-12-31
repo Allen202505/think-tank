@@ -8,6 +8,7 @@
 
 ### 已发布文章
 
+- 2026-12-31 宁德时代：《宁德时代营收增56%、净利增32%：毛利率才是关键？》 https://zhuanlan.zhihu.com/p/2121896731235434973 。正文 1598 字，含主站 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=300750` 链接；知乎页显示「包含 AI 辅助创作」，不发布到专栏、关闭礼物。该分析是当日 history 的 3 只都发过之后，通过 POST 新生成的 fresh 300750。
 - 2026-12-30 贵州茅台：《贵州茅台收入微增、净利转负：22.7倍PE在等什么？》 https://zhuanlan.zhihu.com/p/2121563570299200368 。正文 1439 字，含主站 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=600519` 链接；知乎页显示「包含 AI 辅助创作」，不发布到专栏、关闭礼物。该分析是当日在 history 只剩已发过的 002408/000928 后，通过 POST 新生成的 fresh 600519。
 - 2026-12-29 齐翔腾达：《齐翔腾达扭亏，净利率却只有0.18%：240亿营收留下了什么？》 https://zhuanlan.zhihu.com/p/2121200089859372809 。正文 1539 字，含主站 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=002408` 链接；知乎页显示「包含 AI 辅助创作」，不发布到专栏、关闭礼物。这是 DSH 08:30 任务首次成功接管（系统 11:03 唤起）。
 - 2026-12-28 中钢国际：《中钢国际待生效订单少了1.47亿元，为什么占比反而上升了？》 https://zhuanlan.zhihu.com/p/2120836871022551893 。原文旧独立站链接已改成主站 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=000928`，并已验证。生产分析缓存现有 002408、000928 两条。

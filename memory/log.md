@@ -1,5 +1,9 @@
 # 决策记录
 
+## 2026-12-31 · 每日知乎第 3 篇（宁德时代 300750）与 history 超时恢复
+
+08:30 提醒在 08:36 开始执行；09:11 前两次 `/api/company-research/history` 请求超时（curl 28，无字节返回），期间 `/api/health` 1.5 秒 200，生产日志无输出。09:11 重启请求后 1.3 秒返回 3 条，说明是请求链路瞬时异常。history 显示 600519/000928/002408 都 fresh 但均已发过，于是 POST 新生成 300750 宁德时代（HTTP 200，35.4 秒，10 步，fresh 到 2027-01-07），GET 匿名可读 1.9 秒。内容管理确认今天没有新文章；用 Chrome CUA 新标签写《宁德时代营收增56%、净利增32%：毛利率才是关键？》，1598 字，选「包含 AI 辅助创作」、不发布到专栏、关闭送礼物。发布页确认 2026-12-31 09:13 发布，链接经 link.zhihu.com 指向 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=300750`；文章 URL https://zhuanlan.zhihu.com/p/2121896731235434973 。关闭自开标签，恢复原「充值中心」Chrome 标签。本次只更新 memory 与定时任务的超时重试提示，不改站点代码。
+
 ## 2026-12-30 · 每日知乎第 2 篇（贵州茅台 600519）
 
 11:07 处理 08:30 的提醒。history 只有 000928、002408，均已在 12-28 和 12-29 用过；按不重复原则不重发。为得到新题，POST `/api/company-research/analyze {"query":"600519"}` 新生成贵州茅台（HTTP 200，40.1 秒，cached:false，fresh 到 2027-01-04）；history 增至 3 条。检查知乎内容管理：今天没有新文章，最近仍是昨天 11:08 的齐翔腾达。用 Chrome CUA 新标签写《贵州茅台收入微增、净利转负：22.7倍PE在等什么？》，1439 字，选「包含 AI 辅助创作」、不发布到专栏、关闭送礼物；发布页确认 2026-12-30 11:10 发布，正文链接经 link.zhihu.com 指向 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=600519`。文章 URL https://zhuanlan.zhihu.com/p/2121563570299200368 。关闭自开标签，恢复原「任务管理」Chrome 标签。同步改了 schedule prompt：检查已发文章，fresh 都发过时可 POST 生成新分析，失败停止。本次只写 memory，没有改站点代码。

@@ -2227,6 +2227,13 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] 页面链接为 `link.zhihu.com?target=...symbol=600519`；URL https://zhuanlan.zhihu.com/p/2121563570299200368 。关闭自开标签，恢复原「任务管理」标签。
 - [ ] 下一轮若全部 fresh 都已发过，按更新后的协议先 POST 新生成，再发布。
 
+### 53.9 每日知乎第 3 篇（2026-12-31）
+
+- [x] 08:36 起两次 `history` curl 超时（curl 28）；09:11 重试 1.3 秒 200，`/api/health` 期间 1.5 秒 200，生产日志无输出；属请求链路瞬时异常。定时任务提示词补上「超时重试、不要把超时当没有 fresh」。
+- [x] history 3 只 fresh 均已发过，未重发；POST 新生成 300750 宁德时代（35.4 秒、200、10 步、fresh），GET 匿名可读。
+- [x] 内容管理确认今日无新文章；Chrome CUA 发布《宁德时代营收增56%、净利增32%：毛利率才是关键？》，1598 字；页面确认 2026-12-31 发布、包含 AI 辅助创作；不发布到专栏、关闭送礼物；链接 `link.zhihu.com?target=...symbol=300750` 正确。
+- [x] URL https://zhuanlan.zhihu.com/p/2121896731235434973 。关闭自开标签，恢复原「充值中心」标签。
+
 ### 53.3 公司深度调研 v3 本地验证（2026-12-28）
 
 - [x] `npm test` 209/209，新增 `scripts/company-analysis.test.mjs` 覆盖 schema、坏来源/坏图示、提示词、TTL 与共享缓存；`npm run build` 成功。
