@@ -16,6 +16,12 @@
 
 **上线**：`da8fc54` 已推 `origin/main`，腾讯云自动部署完成，生产 `/api/health` 返回 `commit=da8fc54`。生产匿名 `/api/features/access` 为 `pool_cambrian:false`，匿名 `POST /api/pools {poolId:"pool_cambrian"}` 返回 403；线上 `?tab=pools` 无寒武纪的鳄鱼、默认选中巴菲特，390 首页市场速览无鱼池指数。白名单管理员路径由默认白名单单测和本地临时白名单身份验证；未用管理员账号真实登录生产。
 
+## 2027-01-01 · 日更停在桌面锁屏（待续）
+
+08:30 的提醒开始后，无参 `/api/company-research/history` 多次 26 秒超时；health 仍约 1 秒 200，`analyze?symbol=300750` 2.2 秒可读。加 `?limit=1`、`?limit=6`、`?nocache=1` 的 history 1.4–1.6 秒成功，说明问题是裸 history 路径的暂时异常。history 4 只 fresh（300750/600519/000928/002408）均已发过，因此 POST 新生成 600036 招商银行（29.6 秒、10 步、fresh 到 2027-01-08）。已写 1587 字的知乎稿存到 `memory/zhihu-drafts/2027-01-01-600036.md`。
+
+准备进 Chrome 时 `cua.getCapabilities()` 返回 sessionLocked:true。按 CUA 规则停止 UI 操作并请用户解锁；尚未检查今天知乎内容管理，也尚未发布，不能记成功。解锁后先检查今日是否已有同类文章，再按草稿标题/正文发布（链接 symbol=600036），最后补 memory 和回执。
+
 ## 2026-12-31 · 每日知乎第 3 篇（宁德时代 300750）与 history 超时恢复
 
 08:30 提醒在 08:36 开始执行；09:11 前两次 `/api/company-research/history` 请求超时（curl 28，无字节返回），期间 `/api/health` 1.5 秒 200，生产日志无输出。09:11 重启请求后 1.3 秒返回 3 条，说明是请求链路瞬时异常。history 显示 600519/000928/002408 都 fresh 但均已发过，于是 POST 新生成 300750 宁德时代（HTTP 200，35.4 秒，10 步，fresh 到 2027-01-07），GET 匿名可读 1.9 秒。内容管理确认今天没有新文章；用 Chrome CUA 新标签写《宁德时代营收增56%、净利增32%：毛利率才是关键？》，1598 字，选「包含 AI 辅助创作」、不发布到专栏、关闭送礼物。发布页确认 2026-12-31 09:13 发布，链接经 link.zhihu.com 指向 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=300750`；文章 URL https://zhuanlan.zhihu.com/p/2121896731235434973 。关闭自开标签，恢复原「充值中心」Chrome 标签。本次只更新 memory 与定时任务的超时重试提示，不改站点代码。

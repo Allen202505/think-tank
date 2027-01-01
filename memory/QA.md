@@ -2238,6 +2238,12 @@ MEMBERSHIP_PREVIEW=1 PORT=3466 node scripts/membership-smoke.mjs
 - [x] 内容管理确认今日无新文章；Chrome CUA 发布《宁德时代营收增56%、净利增32%：毛利率才是关键？》，1598 字；页面确认 2026-12-31 发布、包含 AI 辅助创作；不发布到专栏、关闭送礼物；链接 `link.zhihu.com?target=...symbol=300750` 正确。
 - [x] URL https://zhuanlan.zhihu.com/p/2121896731235434973 。关闭自开标签，恢复原「充值中心」标签。
 
+### 53.10 每日知乎第 4 篇（2027-01-01，待解锁续跑）
+
+- [x] 无参 history 多次超时；`?limit=6` / `?nocache=1` 1.4–1.6 秒返回 4 条 fresh（都已发过）。health 1 秒 200，analyze?symbol=300750 2.2 秒可读。
+- [x] POST 新生成 600036 招商银行（29.6 秒、200、10 步、fresh）；草稿存 `memory/zhihu-drafts/2027-01-01-600036.md`（1587 字）。
+- [ ] `cua.getCapabilities()` sessionLocked:true；按规则停止 UI。尚未检查今日知乎内容管理，尚未发布。解锁后先去内容管理确认没有今日同类文章，再用草稿发布并补 URL/回执。
+
 ### 53.3 公司深度调研 v3 本地验证（2026-12-28）
 
 - [x] `npm test` 209/209，新增 `scripts/company-analysis.test.mjs` 覆盖 schema、坏来源/坏图示、提示词、TTL 与共享缓存；`npm run build` 成功。
