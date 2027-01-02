@@ -16,11 +16,13 @@
 
 **上线**：`da8fc54` 已推 `origin/main`，腾讯云自动部署完成，生产 `/api/health` 返回 `commit=da8fc54`。生产匿名 `/api/features/access` 为 `pool_cambrian:false`，匿名 `POST /api/pools {poolId:"pool_cambrian"}` 返回 403；线上 `?tab=pools` 无寒武纪的鳄鱼、默认选中巴菲特，390 首页市场速览无鱼池指数。白名单管理员路径由默认白名单单测和本地临时白名单身份验证；未用管理员账号真实登录生产。
 
-## 2027-01-01 · 日更停在桌面锁屏（待续）
+## 2027-01-01 → 2027-01-02 · 日更因锁屏顺延；600036 已补发
 
 08:30 的提醒开始后，无参 `/api/company-research/history` 多次 26 秒超时；health 仍约 1 秒 200，`analyze?symbol=300750` 2.2 秒可读。加 `?limit=1`、`?limit=6`、`?nocache=1` 的 history 1.4–1.6 秒成功，说明问题是裸 history 路径的暂时异常。history 4 只 fresh（300750/600519/000928/002408）均已发过，因此 POST 新生成 600036 招商银行（29.6 秒、10 步、fresh 到 2027-01-08）。已写 1587 字的知乎稿存到 `memory/zhihu-drafts/2027-01-01-600036.md`。
 
 准备进 Chrome 时 `cua.getCapabilities()` 返回 sessionLocked:true。按 CUA 规则停止 UI 操作并请用户解锁；尚未检查今天知乎内容管理，也尚未发布，不能记成功。解锁后先检查今日是否已有同类文章，再按草稿标题/正文发布（链接 symbol=600036），最后补 memory 和回执。
+
+**续跑（2027-01-02 15:22）**：桌面已解锁；内容管理最新仍是 12-31 宁德时代，01-01 和 01-02 都没有新文章。用已保存的草稿发布《招商银行营收增5.34%、净利只增2.38%：ROE为何连降五年？》，编辑器 1575 字；选择「包含 AI 辅助创作」、不发布到专栏、关闭送礼物。发布页确认「发布于 2027-01-02 15:23 · 包含 AI 辅助创作」，链接经 link.zhihu.com 指向 `https://yieldglide.com/?tab=toolbox&tool=company-research&symbol=600036`；文章 URL https://zhuanlan.zhihu.com/p/2122714483520966879 。发布后关闭了自开的文章标签。
 
 ## 2026-12-31 · 每日知乎第 3 篇（宁德时代 300750）与 history 超时恢复
 
